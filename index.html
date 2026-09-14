@@ -1,0 +1,753 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>승강기 등가원리 시뮬레이션</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        window.MathJax = {
+            tex: { inlineMath: [['$', '$'], ['\\(', '\\)']] },
+            svg: { fontCache: 'global' }
+        };
+    </script>
+    <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+    <style>
+        body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+        canvas { 
+            display: block; 
+            width: 100%; 
+            border-radius: 0.75rem; 
+            box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
+        }
+        .active-btn {
+            background-color: #3b82f6 !important; /* blue-500 */
+            color: white !important;
+            border-color: #2563eb !important; /* blue-600 */
+        }
+        .math-text { font-size: 1.1rem; }
+    </style>
+</head>
+<body class="bg-slate-50 min-h-screen p-4 md:p-8 text-slate-800">
+
+    <div class="max-w-6xl mx-auto space-y-6">
+        <!-- Header -->
+        <header class="text-center space-y-2">
+            <h1 class="text-3xl md:text-4xl font-extrabold text-slate-900 tracking-tight">승강기 등가원리 시뮬레이션</h1>
+            <p class="text-lg text-slate-600 font-medium">승강기의 가속도와 몸무게 변화의 관계 알아보기</p>
+        </header>
+
+        <!-- Control Panel -->
+        <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-200 space-y-6">
+            <div class="flex flex-col md:flex-row gap-6 justify-between items-center">
+                
+                <!-- Mass Input -->
+                <div class="flex items-center space-x-3 bg-slate-100 px-4 py-3 rounded-lg w-full md:w-auto">
+                    <label for="massInput" class="font-bold text-slate-700">탑승자 질량 ($m$):</label>
+                    <input type="number" id="massInput" value="60" min="30" max="150" class="w-20 p-2 border border-slate-300 rounded text-center font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    <span class="text-slate-600 font-medium">kg</span>
+                </div>
+
+                <!-- Presets -->
+                <div class="flex flex-wrap gap-2 w-full md:w-auto">
+                    <button id="presetDefault" class="px-5 py-2.5 rounded-lg border-2 border-slate-300 font-bold text-slate-700 bg-white hover:bg-slate-50 transition-colors active-btn" onclick="setPreset('default')">기본 설정</button>
+                    <button id="presetApt" class="px-5 py-2.5 rounded-lg border-2 border-slate-300 font-bold text-slate-700 bg-white hover:bg-slate-50 transition-colors" onclick="setPreset('apt')">20층 아파트 (완만)</button>
+                    <button id="preset63" class="px-5 py-2.5 rounded-lg border-2 border-slate-300 font-bold text-slate-700 bg-white hover:bg-slate-50 transition-colors" onclick="setPreset('b63')">63빌딩 (초고속)</button>
+                </div>
+
+                <!-- Action Buttons -->
+                <div class="flex gap-3 w-full md:w-auto">
+                    <button onclick="startSimulation()" class="flex-1 md:flex-none px-6 py-3 bg-green-600 hover:bg-green-700 text-white font-bold rounded-lg shadow-md transition-colors flex items-center justify-center gap-2">
+                        <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 20 20"><path d="M10 18a8 8 0 100-16 8 8 0 000 16zM9.555 7.168A1 1 0 008 8v4a1 1 0 001.555.832l3-2a1 1 0 000-1.664l-3-2z" clip-rule="evenodd" fill-rule="evenodd"></path></svg>
+                        시작
+                    </button>
+                    <button onclick="resetSimulation()" class="flex-1 md:flex-none px-6 py-3 bg-slate-500 hover:bg-slate-600 text-white font-bold rounded-lg shadow-md transition-colors flex items-center justify-center gap-2">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg>
+                        초기화
+                    </button>
+                </div>
+            </div>
+            
+            <!-- Preset Description -->
+            <div id="presetDesc" class="bg-blue-50 text-blue-800 p-4 rounded-lg text-sm leading-relaxed border border-blue-100 hidden">
+                <!-- Content injected via JS -->
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            
+            <!-- Left: Simulation Canvas -->
+            <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200 flex flex-col items-center">
+                <h2 class="text-xl font-bold mb-4 w-full text-center">승강기 시뮬레이션</h2>
+                <div class="relative w-full max-w-[400px]">
+                    <canvas id="simCanvas" width="400" height="500"></canvas>
+                </div>
+            </div>
+
+            <!-- Right: Data Table & Graphs -->
+            <div class="space-y-6">
+                <!-- Data Table -->
+                <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-200">
+                    <h2 class="text-xl font-bold mb-4">측정 데이터 (활동지 기록용)</h2>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-center border-collapse">
+                            <thead>
+                                <tr class="bg-slate-100 border-b border-slate-300">
+                                    <th class="p-3 font-semibold text-slate-700">구간</th>
+                                    <th class="p-3 font-semibold text-slate-700">가속도 ($a$)</th>
+                                    <th class="p-3 font-semibold text-slate-700">체중계 눈금 ($N/g$)</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr class="border-b border-slate-200">
+                                    <td class="p-3 font-medium">위로 올라가기 시작할 때<br><span class="text-xs text-slate-500">(가속 상승)</span></td>
+                                    <td id="data-a-up" class="p-3 font-mono text-lg text-red-600">-</td>
+                                    <td id="data-w-up" class="p-3 font-mono text-lg text-blue-600 font-bold">-</td>
+                                </tr>
+                                <tr class="border-b border-slate-200">
+                                    <td class="p-3 font-medium">등속도 운동을 할 때<br><span class="text-xs text-slate-500">(등속 상승)</span></td>
+                                    <td id="data-a-const" class="p-3 font-mono text-lg">-</td>
+                                    <td id="data-w-const" class="p-3 font-mono text-lg font-bold">-</td>
+                                </tr>
+                                <tr>
+                                    <td class="p-3 font-medium">위로 올라가다가 멈추기 직전<br><span class="text-xs text-slate-500">(감속 상승)</span></td>
+                                    <td id="data-a-down" class="p-3 font-mono text-lg text-blue-600">-</td>
+                                    <td id="data-w-down" class="p-3 font-mono text-lg text-red-600 font-bold">-</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- Graphs -->
+                <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200">
+                    <h2 class="text-xl font-bold mb-2">실시간 운동 그래프</h2>
+                    <canvas id="graphCanvas" width="500" height="350" class="w-full"></canvas>
+                </div>
+            </div>
+        </div>
+
+        <!-- Theory Box -->
+        <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-200">
+            <h2 class="text-2xl font-bold mb-4 flex items-center gap-2">
+                <svg class="w-6 h-6 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                관성력과 겉보기 무게 (등가원리)
+            </h2>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6 math-text">
+                <div class="space-y-3 bg-slate-50 p-4 rounded-lg border border-slate-200">
+                    <p>승강기 안의 관찰자는 가속도 $a$와 반대 방향으로 <strong>관성력($F_{inertial} = -ma$)</strong>을 받습니다.</p>
+                    <p>체중계가 떠받치는 힘인 <strong>수직항력($N$)</strong>이 곧 사람이 느끼는 <strong>겉보기 무게</strong>입니다.</p>
+                    <div class="text-center py-2 bg-white rounded border border-slate-300 font-bold text-lg">
+                        $\Sigma F = N - mg = ma$
+                    </div>
+                </div>
+                <div class="space-y-3 bg-slate-50 p-4 rounded-lg border border-slate-200 flex flex-col justify-center">
+                    <ul class="list-disc pl-5 space-y-2">
+                        <li><strong>가속 상승 ($a > 0$):</strong> 관성력이 아래로 작용 $\rightarrow N = m(g+a)$ (몸이 무거워짐)</li>
+                        <li><strong>등속 상승 ($a = 0$):</strong> 관성력 없음 $\rightarrow N = mg$ (평상시와 같음)</li>
+                        <li><strong>감속 상승 ($a < 0$):</strong> 관성력이 위로 작용 $\rightarrow N = m(g-a)$ (몸이 가벼워짐)</li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // DOM Elements
+        const simCanvas = document.getElementById('simCanvas');
+        const simCtx = simCanvas.getContext('2d');
+        const graphCanvas = document.getElementById('graphCanvas');
+        const graphCtx = graphCanvas.getContext('2d');
+        const massInput = document.getElementById('massInput');
+        const presetDesc = document.getElementById('presetDesc');
+
+        // Physics Constants & Variables
+        const g = 9.8; // Gravity m/s^2
+        let currentPresetType = 'default';
+        let isRunning = false;
+        let currentTime = 0;
+        let animationId;
+        let lastTimestamp = 0;
+
+        // Mouse Tracking for Graph Hover
+        let graphMouseX = 0;
+        let graphMouseY = 0;
+        let isHoveringGraph = false;
+
+        // Current Scenario Settings
+        let V_MAX = 2.0; // max velocity (m/s)
+        let A_MAX = 1.0; // max acceleration (m/s^2)
+        let T_ACCEL, T_CONST, T_DECEL, T_TOTAL;
+
+        function setPreset(type) {
+            currentPresetType = type;
+            
+            // Update Buttons UI
+            document.getElementById('presetDefault').classList.remove('active-btn');
+            document.getElementById('presetApt').classList.remove('active-btn');
+            document.getElementById('preset63').classList.remove('active-btn');
+            
+            let descHtml = "";
+
+            if (type === 'default') {
+                document.getElementById('presetDefault').classList.add('active-btn');
+                V_MAX = 2.0; A_MAX = 1.0; 
+                T_ACCEL = 2.0; T_CONST = 3.0; // 기본 층수(약 4층) 도달
+                presetDesc.classList.add('hidden');
+            } else if (type === 'apt') {
+                document.getElementById('presetApt').classList.add('active-btn');
+                V_MAX = 3.0; A_MAX = 1.5; 
+                T_ACCEL = 2.0; T_CONST = 17.0; // 총 이동거리 약 57m -> 20층 완주
+                descHtml = `<strong>[20층 아파트 승강기]</strong> 최대 속도 $v = 3\\mathrm{m/s}$, 가속도 $a = 1.5\\mathrm{m/s}^2$<br>일반적인 엘리베이터는 탑승자가 불편함을 느끼지 않도록 <strong>가속 구간(시간)이 2초 이하</strong>가 되도록 설계합니다. 따라서 가속 및 감속 시간은 짧고, 대부분의 시간(약 17초)을 등속으로 이동합니다.`;
+                presetDesc.classList.remove('hidden');
+            } else if (type === 'b63') {
+                document.getElementById('preset63').classList.add('active-btn');
+                V_MAX = 9.0; A_MAX = 3.0; 
+                T_ACCEL = 3.0; T_CONST = 24.56; // 총 이동거리 약 248m -> 63층 완주
+                descHtml = `<strong>[63빌딩 초고속 승강기]</strong> 최대 속도 $v = 9\\mathrm{m/s}$, 가속도 $a = 3.0\\mathrm{m/s}^2$<br>초고속 승강기는 빠르게 목표 층에 도달하기 위해 큰 가속도로 출발합니다. 하지만 강한 압박감과 어지럼증을 방지하기 위해 <strong>가속 구간(시간)을 3초 이하</strong>가 되도록 인체공학적으로 설계합니다.`;
+                presetDesc.classList.remove('hidden');
+            }
+
+            T_DECEL = V_MAX / A_MAX;
+            T_TOTAL = T_ACCEL + T_CONST + T_DECEL;
+            
+            if(descHtml !== "") {
+                presetDesc.innerHTML = descHtml;
+                if(window.MathJax && window.MathJax.typesetPromise) {
+                    window.MathJax.typesetPromise([presetDesc]).catch(err => console.log(err));
+                }
+            }
+            
+            resetSimulation();
+        }
+
+        // Calculate Kinematics State at time t
+        function getPhysicsState(t) {
+            let a = 0, v = 0, y = 0;
+            const t1 = T_ACCEL;
+            const t2 = T_ACCEL + T_CONST;
+            const t3 = T_TOTAL;
+
+            if (t <= 0) {
+                return { a: 0, v: 0, y: 0 };
+            } else if (t < t1) {
+                // Acceleration phase
+                a = A_MAX;
+                v = a * t;
+                y = 0.5 * a * t * t;
+            } else if (t < t2) {
+                // Constant velocity phase
+                a = 0;
+                v = V_MAX;
+                const y1 = 0.5 * A_MAX * t1 * t1;
+                y = y1 + V_MAX * (t - t1);
+            } else if (t < t3) {
+                // Deceleration phase
+                a = -A_MAX;
+                const dt = t - t2;
+                v = V_MAX + a * dt;
+                const y1 = 0.5 * A_MAX * t1 * t1;
+                const y2 = y1 + V_MAX * T_CONST;
+                y = y2 + V_MAX * dt + 0.5 * a * dt * dt;
+            } else {
+                // Stopped
+                a = 0;
+                v = 0;
+                const y1 = 0.5 * A_MAX * t1 * t1;
+                const y2 = y1 + V_MAX * T_CONST;
+                y = y2 + V_MAX * T_DECEL + 0.5 * (-A_MAX) * T_DECEL * T_DECEL;
+            }
+            return { a, v, y: Math.max(0, y) };
+        }
+
+        function drawSimulation() {
+            simCtx.clearRect(0, 0, simCanvas.width, simCanvas.height);
+            const state = getPhysicsState(currentTime);
+            const cx = simCanvas.width / 2;
+            const cw = simCanvas.width;
+            const ch = simCanvas.height;
+
+            // 1. Dynamic Parallax Background
+            const bgScale = 40; // Pixels per meter for background scrolling
+            const scrollY = state.y * bgScale;
+
+            if (currentPresetType === 'apt') {
+                // Indoor corridor background
+                const bgGrad = simCtx.createLinearGradient(0, 0, 0, ch);
+                bgGrad.addColorStop(0, "#ffedd5"); // Orange-ish lighting
+                bgGrad.addColorStop(1, "#fed7aa");
+                simCtx.fillStyle = bgGrad;
+                simCtx.fillRect(0, 0, cw, ch);
+
+                const floorHeight = 150;
+                const offset = scrollY % floorHeight;
+                
+                simCtx.strokeStyle = "#fdba74"; 
+                simCtx.lineWidth = 3;
+                for (let i = -2; i <= Math.ceil(ch / floorHeight) + 1; i++) {
+                    let y = (i * floorHeight) + offset;
+                    
+                    // Floor separation line
+                    simCtx.beginPath();
+                    simCtx.moveTo(0, y);
+                    simCtx.lineTo(cw, y);
+                    simCtx.stroke();
+                    
+                    // Doors
+                    simCtx.fillStyle = "#fbd38d";
+                    simCtx.fillRect(cx - 180, y + 30, 50, 120); // Left door
+                    simCtx.fillRect(cx + 130, y + 30, 50, 120); // Right door
+                    
+                    // Door handles
+                    simCtx.fillStyle = "#d97706";
+                    simCtx.fillRect(cx - 140, y + 90, 4, 10); 
+                    simCtx.fillRect(cx + 135, y + 90, 4, 10);
+                }
+            } else if (currentPresetType === 'b63') {
+                // Glass elevator sky background
+                const bgGrad = simCtx.createLinearGradient(0, 0, 0, ch);
+                bgGrad.addColorStop(0, "#38bdf8"); // Blue sky
+                bgGrad.addColorStop(1, "#bae6fd"); // Light blue
+                simCtx.fillStyle = bgGrad;
+                simCtx.fillRect(0, 0, cw, ch);
+
+                const panelHeight = 120;
+                const offset = scrollY % panelHeight;
+                
+                simCtx.strokeStyle = "rgba(255, 255, 255, 0.5)";
+                simCtx.lineWidth = 4;
+                
+                // Horizontal frames
+                for (let i = -2; i <= Math.ceil(ch / panelHeight) + 1; i++) {
+                    let y = (i * panelHeight) + offset;
+                    simCtx.beginPath(); simCtx.moveTo(0, y); simCtx.lineTo(cw, y); simCtx.stroke();
+                }
+                
+                // Vertical frames
+                simCtx.beginPath();
+                simCtx.moveTo(cx - 160, 0); simCtx.lineTo(cx - 160, ch);
+                simCtx.moveTo(cx - 80, 0); simCtx.lineTo(cx - 80, ch);
+                simCtx.moveTo(cx + 80, 0); simCtx.lineTo(cx + 80, ch);
+                simCtx.moveTo(cx + 160, 0); simCtx.lineTo(cx + 160, ch);
+                simCtx.stroke();
+            } else {
+                // Default clean gradient
+                const bgGrad = simCtx.createLinearGradient(0, 0, 0, ch);
+                bgGrad.addColorStop(0, "#e2e8f0");
+                bgGrad.addColorStop(1, "#cbd5e1");
+                simCtx.fillStyle = bgGrad;
+                simCtx.fillRect(0, 0, cw, ch);
+            }
+
+            // Fixed Elevator position in center
+            const elWidth = 140;
+            const elHeight = 180;
+            const elY = ch - 120; // Fixed Base Y of the elevator cabin
+
+            // 2. Draw shaft rails moving (relative motion)
+            const railOffset = scrollY % 60;
+            simCtx.strokeStyle = "#94a3b8";
+            simCtx.lineWidth = 4;
+            simCtx.beginPath();
+            simCtx.moveTo(cx - elWidth/2 - 10, 0); simCtx.lineTo(cx - elWidth/2 - 10, ch);
+            simCtx.moveTo(cx + elWidth/2 + 10, 0); simCtx.lineTo(cx + elWidth/2 + 10, ch);
+            simCtx.stroke();
+            // Rail joints
+            simCtx.fillStyle = "#cbd5e1";
+            for (let i = -1; i <= Math.ceil(ch / 60) + 1; i++) {
+                let y = (i * 60) + railOffset;
+                simCtx.fillRect(cx - elWidth/2 - 15, y, 10, 10);
+                simCtx.fillRect(cx + elWidth/2 + 5, y, 10, 10);
+            }
+
+            // 3. Draw Elevator Cabin
+            simCtx.fillStyle = "rgba(241, 245, 249, 0.95)";
+            simCtx.fillRect(cx - elWidth/2, elY - elHeight, elWidth, elHeight);
+            simCtx.strokeStyle = "#475569";
+            simCtx.lineWidth = 5;
+            simCtx.strokeRect(cx - elWidth/2, elY - elHeight, elWidth, elHeight);
+
+            // 4. Draw Scale
+            const scaleW = 60;
+            const scaleH = 10;
+            const scaleY = elY - scaleH;
+            simCtx.fillStyle = "#cbd5e1";
+            simCtx.fillRect(cx - scaleW/2, scaleY, scaleW, scaleH);
+            simCtx.strokeStyle = "#64748b";
+            simCtx.lineWidth = 2;
+            simCtx.strokeRect(cx - scaleW/2, scaleY, scaleW, scaleH);
+
+            // 5. Draw Person (Improved)
+            const pWidth = 40;
+            const pHeight = 70;
+            const px = cx;
+            const py = scaleY; // Standing exactly on the scale
+
+            // Head
+            simCtx.fillStyle = "#334155";
+            simCtx.beginPath();
+            simCtx.arc(px, py - 60, 10, 0, Math.PI * 2);
+            simCtx.fill();
+            
+            // Body
+            simCtx.strokeStyle = "#3b82f6";
+            simCtx.lineWidth = 14;
+            simCtx.lineCap = "round";
+            simCtx.beginPath();
+            simCtx.moveTo(px, py - 46);
+            simCtx.lineTo(px, py - 30);
+            simCtx.stroke();
+            
+            // Legs
+            simCtx.strokeStyle = "#1e293b";
+            simCtx.lineWidth = 6;
+            simCtx.beginPath();
+            simCtx.moveTo(px - 3, py - 30); simCtx.lineTo(px - 10, py - 2);
+            simCtx.moveTo(px + 3, py - 30); simCtx.lineTo(px + 10, py - 2);
+            simCtx.stroke();
+            
+            // Arms
+            simCtx.strokeStyle = "#64748b";
+            simCtx.lineWidth = 5;
+            simCtx.beginPath();
+            simCtx.moveTo(px - 6, py - 44); simCtx.lineTo(px - 16, py - 25);
+            simCtx.moveTo(px + 6, py - 44); simCtx.lineTo(px + 16, py - 25);
+            simCtx.stroke();
+
+            // 6. Draw Force Vectors (Dynamic Scaling)
+            const m = parseFloat(massInput.value) || 60;
+            
+            // Dynamic Force Scaling: mg corresponds to 60px length by default
+            const baseForce = 60 * g; 
+            const forceScale = 60 / baseForce; 
+
+            const Fg = m * g; 
+            const F_inertial = -m * state.a; 
+            const N = Fg - F_inertial; 
+
+            const vecFgLength = Math.max(10, Fg * forceScale);
+            const vecInertialLength = Math.abs(F_inertial) * forceScale;
+            const vecNLength = Math.max(10, N * forceScale);
+
+            const centerOfMassY = py - pHeight / 2 - 10;
+
+            const drawVector = (startX, startY, length, direction, color, label) => {
+                if (length < 1) return; 
+                simCtx.strokeStyle = color;
+                simCtx.fillStyle = color;
+                simCtx.lineWidth = 4;
+                
+                const endY = startY + (direction === 'down' ? length : -length);
+                
+                // Draw Line
+                simCtx.beginPath();
+                simCtx.moveTo(startX, startY);
+                simCtx.lineTo(startX, endY);
+                simCtx.stroke();
+                
+                // Draw Arrowhead
+                simCtx.beginPath();
+                simCtx.moveTo(startX, endY);
+                simCtx.lineTo(startX - 6, endY + (direction === 'down' ? -8 : 8));
+                simCtx.lineTo(startX + 6, endY + (direction === 'down' ? -8 : 8));
+                simCtx.fill();
+                
+                // Draw Label with White Stroke for Readability
+                simCtx.font = "italic bold 18px 'Inter', sans-serif";
+                simCtx.textAlign = "center";
+                const labelY = endY + (direction === 'down' ? 22 : -12);
+                
+                simCtx.lineWidth = 3;
+                simCtx.strokeStyle = "rgba(255, 255, 255, 0.9)";
+                simCtx.strokeText(label, startX, labelY);
+                
+                simCtx.fillStyle = color;
+                simCtx.fillText(label, startX, labelY);
+            };
+
+            // Gravity (mg) - Slightly left
+            drawVector(px - 15, centerOfMassY, vecFgLength, 'down', '#2563eb', 'mg');
+            
+            // Inertial Force (-ma) - Further left
+            if (Math.abs(state.a) > 0.05) {
+                const inertDir = state.a > 0 ? 'down' : 'up';
+                drawVector(px - 40, centerOfMassY, vecInertialLength, inertDir, '#ef4444', '-ma');
+            }
+            
+            // Normal Force (N) - Slightly right, starts from feet
+            drawVector(px + 15, scaleY, vecNLength, 'up', '#16a34a', 'N');
+
+            // 7. Draw Overlay Info Box (Scale Reading & Floor)
+            simCtx.fillStyle = "rgba(15, 23, 42, 0.85)";
+            simCtx.beginPath();
+            simCtx.roundRect(10, 10, 220, 80, 10);
+            simCtx.fill();
+            
+            simCtx.fillStyle = "white";
+            simCtx.font = "bold 20px 'Inter', sans-serif";
+            simCtx.textAlign = "left";
+            
+            const apparentWeight = (N / g).toFixed(1);
+            simCtx.fillText(`체중계 눈금: ${apparentWeight} kg중`, 25, 40);
+
+            // Floor Calculation
+            let currentFloor = 1;
+            if (currentPresetType === 'apt') {
+                currentFloor = Math.min(20, Math.floor(state.y / 3) + 1); // 1층당 3m, 20층 초과 방지
+            } else if (currentPresetType === 'b63') {
+                currentFloor = Math.min(63, Math.floor(state.y / 4) + 1); // 1층당 4m, 63층 초과 방지
+            } else {
+                currentFloor = Math.floor(state.y / 3) + 1; 
+            }
+            simCtx.fillStyle = "#94a3b8";
+            simCtx.font = "bold 16px 'Inter', sans-serif";
+            simCtx.fillText(`현재 위치: ${currentFloor} 층`, 25, 70);
+        }
+
+        function drawGraphs() {
+            const cw = graphCanvas.width;
+            const ch = graphCanvas.height;
+            graphCtx.clearRect(0, 0, cw, ch);
+
+            const m = parseFloat(massInput.value) || 60;
+            const padding = 40;
+            const plotW = cw - padding * 2;
+            const plotH = (ch - padding * 2) / 3; // 3 graphs stacked
+
+            const maxTime = T_TOTAL;
+            const dt = 0.05;
+
+            // Draw Axes function
+            const drawAxes = (yStart, title, yMin, yMax, isInteger = false) => {
+                graphCtx.strokeStyle = "#cbd5e1";
+                graphCtx.lineWidth = 1;
+                
+                // Draw Zero Line if zero is within range
+                if (0 >= yMin && 0 <= yMax) {
+                    const zeroY = yStart + plotH - ((0 - yMin) / (yMax - yMin)) * plotH;
+                    graphCtx.strokeStyle = "#e2e8f0";
+                    graphCtx.beginPath();
+                    graphCtx.moveTo(padding, zeroY);
+                    graphCtx.lineTo(padding + plotW, zeroY);
+                    graphCtx.stroke();
+                }
+
+                graphCtx.strokeStyle = "#cbd5e1";
+                // X axis
+                const xAxisY = yStart + plotH;
+                graphCtx.beginPath();
+                graphCtx.moveTo(padding, xAxisY);
+                graphCtx.lineTo(padding + plotW, xAxisY);
+                graphCtx.stroke();
+                
+                // Y axis
+                graphCtx.beginPath();
+                graphCtx.moveTo(padding, yStart);
+                graphCtx.lineTo(padding, yStart + plotH);
+                graphCtx.stroke();
+
+                // Title & labels
+                graphCtx.fillStyle = "#475569";
+                graphCtx.font = "bold 12px sans-serif";
+                graphCtx.textAlign = "left";
+                graphCtx.fillText(title, padding + 5, yStart + 15);
+                
+                graphCtx.font = "10px sans-serif";
+                graphCtx.textAlign = "right";
+                
+                // Format Y-axis labels nicely
+                const maxStr = isInteger ? Math.round(yMax) : yMax.toFixed(1);
+                const minStr = isInteger ? Math.round(yMin) : yMin.toFixed(1);
+                
+                graphCtx.fillText(maxStr, padding - 5, yStart + 10);
+                graphCtx.fillText(minStr, padding - 5, yStart + plotH);
+            };
+
+            // Setup domains
+            const maxN = m * (g + A_MAX);
+            const minN = m * (g - A_MAX);
+            
+            drawAxes(padding, "가속도 a (m/s²)", -A_MAX*1.2, A_MAX*1.2, false);
+            drawAxes(padding + plotH, "속도 v (m/s)", 0, V_MAX*1.2, false);
+            drawAxes(padding + plotH * 2, "겉보기 무게 N (N)", Math.floor(minN*0.9), Math.ceil(maxN*1.1), true);
+
+            // Plot real-time lines
+            const drawLine = (yStart, yMin, yMax, valueFunc, color) => {
+                graphCtx.strokeStyle = color;
+                graphCtx.lineWidth = 2;
+                graphCtx.beginPath();
+                
+                for (let t = 0; t <= currentTime; t += dt) {
+                    if (t > maxTime) break;
+                    
+                    const state = getPhysicsState(t);
+                    let val;
+                    if(valueFunc === 'a') val = state.a;
+                    if(valueFunc === 'v') val = state.v;
+                    if(valueFunc === 'n') val = m * (g + state.a);
+
+                    const x = padding + (t / maxTime) * plotW;
+                    // Map val to y-coordinate
+                    const y = yStart + plotH - ((val - yMin) / (yMax - yMin)) * plotH;
+                    
+                    if (t === 0) graphCtx.moveTo(x, y);
+                    else graphCtx.lineTo(x, y);
+                }
+                graphCtx.stroke();
+            };
+
+            drawLine(padding, -A_MAX*1.2, A_MAX*1.2, 'a', '#ef4444');
+            drawLine(padding + plotH, 0, V_MAX*1.2, 'v', '#eab308');
+            drawLine(padding + plotH * 2, Math.floor(minN*0.9), Math.ceil(maxN*1.1), 'n', '#16a34a');
+
+            // Draw current time indicator (Red dashed line)
+            if (currentTime > 0 && currentTime <= maxTime) {
+                const currentX = padding + (currentTime / maxTime) * plotW;
+                graphCtx.strokeStyle = "rgba(239, 68, 68, 0.5)"; // red-500 with alpha
+                graphCtx.setLineDash([5, 5]);
+                graphCtx.lineWidth = 1;
+                graphCtx.beginPath();
+                graphCtx.moveTo(currentX, padding);
+                graphCtx.lineTo(currentX, padding + plotH * 3);
+                graphCtx.stroke();
+                graphCtx.setLineDash([]);
+            }
+
+            // Hover Tooltip
+            if (isHoveringGraph && graphMouseX >= padding && graphMouseX <= cw - padding) {
+                const hoverT = ((graphMouseX - padding) / plotW) * maxTime;
+                if (hoverT >= 0 && hoverT <= maxTime) {
+                    const state = getPhysicsState(hoverT);
+                    const hoverN = m * (g + state.a);
+
+                    // Draw vertical hover guideline
+                    graphCtx.strokeStyle = "rgba(100, 116, 139, 0.4)";
+                    graphCtx.lineWidth = 1;
+                    graphCtx.beginPath();
+                    graphCtx.moveTo(graphMouseX, padding);
+                    graphCtx.lineTo(graphMouseX, padding + plotH * 3);
+                    graphCtx.stroke();
+
+                    // Tooltip box
+                    const ttW = 120;
+                    const ttH = 80;
+                    let ttX = graphMouseX + 15;
+                    let ttY = graphMouseY - ttH / 2;
+                    
+                    // Prevent tooltip from clipping off-screen
+                    if (ttX + ttW > cw) ttX = graphMouseX - ttW - 15;
+                    if (ttY < padding) ttY = padding;
+                    if (ttY + ttH > ch - padding) ttY = ch - padding - ttH;
+
+                    graphCtx.fillStyle = "rgba(15, 23, 42, 0.9)";
+                    graphCtx.beginPath();
+                    graphCtx.roundRect(ttX, ttY, ttW, ttH, 6);
+                    graphCtx.fill();
+                    
+                    graphCtx.fillStyle = "white";
+                    graphCtx.font = "bold 12px 'Inter', sans-serif";
+                    graphCtx.textAlign = "left";
+                    graphCtx.fillText(`시간: ${hoverT.toFixed(2)} s`, ttX + 10, ttY + 20);
+                    
+                    graphCtx.font = "11px 'Inter', sans-serif";
+                    graphCtx.fillStyle = "#f87171"; // red
+                    graphCtx.fillText(`a : ${state.a.toFixed(2)} m/s²`, ttX + 10, ttY + 38);
+                    
+                    graphCtx.fillStyle = "#facc15"; // yellow
+                    graphCtx.fillText(`v : ${state.v.toFixed(2)} m/s`, ttX + 10, ttY + 54);
+                    
+                    graphCtx.fillStyle = "#4ade80"; // green
+                    graphCtx.fillText(`N : ${hoverN.toFixed(1)} N`, ttX + 10, ttY + 70);
+                }
+            }
+        }
+
+        function updateTable() {
+            const m = parseFloat(massInput.value) || 60;
+            const state = getPhysicsState(currentTime);
+            const w = (m * (g + state.a) / g).toFixed(1);
+            const aStr = state.a.toFixed(1);
+
+            // 각 구간 내에 있을 때만 표의 데이터를 업데이트하여, 해당 구간이 끝나면 마지막 값이 유지되도록 함
+            if (currentTime > 0 && currentTime < T_ACCEL) {
+                document.getElementById('data-a-up').textContent = aStr;
+                document.getElementById('data-w-up').textContent = w;
+            } else if (currentTime >= T_ACCEL && currentTime < T_ACCEL + T_CONST) {
+                document.getElementById('data-a-const').textContent = aStr;
+                document.getElementById('data-w-const').textContent = w;
+            } else if (currentTime >= T_ACCEL + T_CONST && currentTime < T_TOTAL) {
+                document.getElementById('data-a-down').textContent = aStr;
+                document.getElementById('data-w-down').textContent = w;
+            }
+        }
+
+        function update(timestamp) {
+            if (!isRunning) return;
+
+            if (!lastTimestamp) lastTimestamp = timestamp;
+            const deltaTime = (timestamp - lastTimestamp) / 1000; // seconds
+            lastTimestamp = timestamp;
+
+            currentTime += deltaTime;
+
+            if (currentTime >= T_TOTAL + 0.5) {
+                // End simulation slightly after total time
+                isRunning = false;
+                currentTime = T_TOTAL;
+            }
+
+            drawSimulation();
+            drawGraphs();
+            updateTable();
+
+            if (isRunning) {
+                animationId = requestAnimationFrame(update);
+            }
+        }
+
+        function startSimulation() {
+            if (isRunning) return;
+            resetSimulation();
+            isRunning = true;
+            lastTimestamp = 0;
+            animationId = requestAnimationFrame(update);
+        }
+
+        function resetSimulation() {
+            isRunning = false;
+            cancelAnimationFrame(animationId);
+            currentTime = 0;
+            
+            // Clear Table
+            ['up', 'const', 'down'].forEach(phase => {
+                document.getElementById(`data-a-${phase}`).textContent = '-';
+                document.getElementById(`data-w-${phase}`).textContent = '-';
+            });
+            
+            drawSimulation();
+            drawGraphs();
+        }
+
+        // Initialize on load
+        window.onload = () => {
+            // Setup Mouse Events for Graph
+            graphCanvas.addEventListener('mousemove', (e) => {
+                const rect = graphCanvas.getBoundingClientRect();
+                graphMouseX = e.clientX - rect.left;
+                graphMouseY = e.clientY - rect.top;
+                isHoveringGraph = true;
+                if (!isRunning) drawGraphs(); // Update tooltip when paused
+            });
+            
+            graphCanvas.addEventListener('mouseleave', () => {
+                isHoveringGraph = false;
+                if (!isRunning) drawGraphs(); // Clear tooltip
+            });
+
+            setPreset('default');
+            resetSimulation();
+        };
+
+    </script>
+</body>
+</html>
