@@ -1,0 +1,741 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>승강기 가속도와 몸무게 변화 시뮬레이션</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@300;400;500;700&display=swap');
+        body { font-family: 'Noto Sans KR', sans-serif; }
+        .canvas-container {
+            position: relative;
+            background: linear-gradient(180deg, #e2e8f0 0%, #cbd5e1 100%);
+            border-radius: 0.5rem;
+            overflow: hidden;
+            box-shadow: inset 0 2px 4px rgba(0,0,0,0.1);
+        }
+        #simCanvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+        .vector-label {
+            font-weight: bold;
+            text-shadow: 1px 1px 2px white, -1px -1px 2px white, 1px -1px 2px white, -1px 1px 2px white;
+        }
+        .preset-btn.active {
+            background-color: #dbeafe !important;
+            color: #1e40af !important;
+            border-color: #3b82f6 !important;
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen p-4 md:p-8">
+
+    <header class="max-w-6xl mx-auto mb-6">
+        <h1 class="text-3xl md:text-4xl font-bold text-blue-900 mb-2">🚀 승강기의 가속도와 몸무게 변화</h1>
+        <p class="text-slate-600 text-lg">물리학 I - 역학과 에너지 : 등가원리 및 관성력 시뮬레이션</p>
+    </header>
+
+    <main class="max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-6">
+        
+        <section class="lg:col-span-5 flex flex-col gap-4">
+            
+            <div class="bg-white rounded-xl shadow-lg p-5 flex flex-col">
+                <div class="flex justify-between items-center mb-4">
+                    <h2 class="text-xl font-bold flex items-center">
+                        <span class="w-2 h-6 bg-blue-600 rounded mr-2"></span>
+                        시뮬레이션 화면
+                    </h2>
+                    <div class="text-sm font-semibold bg-blue-100 text-blue-800 px-3 py-1 rounded-full" id="phaseIndicator">
+                        대기 중
+                    </div>
+                </div>
+
+                <!-- Canvas Container -->
+                <div class="canvas-container flex-grow h-[400px] mb-4">
+                    <canvas id="simCanvas"></canvas>
+                </div>
+
+                <!-- Vector Legend -->
+                <div class="grid grid-cols-3 gap-2 text-center text-xs sm:text-sm font-semibold border-t pt-3 mb-2">
+                    <div class="text-red-600 flex items-center justify-center"><span class="inline-block w-3 h-3 bg-red-600 rounded-full mr-1"></span>관성력 \( (-ma) \)</div>
+                    <div class="text-blue-600 flex items-center justify-center"><span class="inline-block w-3 h-3 bg-blue-600 rounded-full mr-1"></span>중력 \( (mg) \)</div>
+                    <div class="text-green-600 flex items-center justify-center"><span class="inline-block w-3 h-3 bg-green-600 rounded-full mr-1"></span>수직항력 \( (N) \)</div>
+                </div>
+            </div>
+
+            <div class="bg-white rounded-xl shadow-lg p-5">
+                <!-- 프리셋 설정 -->
+                <div class="mb-4">
+                    <label class="font-semibold text-slate-700 mb-2 flex items-center">
+                        <span class="w-2 h-4 bg-orange-400 rounded mr-2"></span>환경 설정 (프리셋)
+                    </label>
+                    <div class="flex gap-2 mb-2">
+                        <button id="presetDefault" class="preset-btn active flex-1 bg-white hover:bg-slate-100 text-slate-600 font-bold py-2 px-2 rounded-lg border-2 border-slate-200 text-xs sm:text-sm transition">기본(단축)</button>
+                        <button id="presetApt" class="preset-btn flex-1 bg-white hover:bg-slate-100 text-slate-600 font-bold py-2 px-2 rounded-lg border-2 border-slate-200 text-xs sm:text-sm transition">20층 아파트</button>
+                        <button id="preset63" class="preset-btn flex-1 bg-white hover:bg-slate-100 text-slate-600 font-bold py-2 px-2 rounded-lg border-2 border-slate-200 text-xs sm:text-sm transition">63빌딩</button>
+                    </div>
+                    <div id="presetDesc" class="text-xs text-slate-600 bg-slate-100 p-2 rounded border border-slate-200 leading-relaxed">
+                        <strong>기본(단축)</strong>: 모든 구간의 특징을 빠르게 확인할 수 있도록 시간을 단축한 기본 설정입니다.
+                    </div>
+                </div>
+
+                <div class="bg-slate-100 rounded-lg p-4">
+                    <div class="flex items-center justify-between mb-4">
+                        <label for="massInput" class="font-semibold text-slate-700">탑승자 질량 \( (m) \)</label>
+                        <div class="flex items-center">
+                            <input type="number" id="massInput" value="60" min="30" max="150" step="1" class="w-20 text-center border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500 font-bold p-1 mr-2">
+                            <span>\( \mathrm{kg} \)</span>
+                        </div>
+                    </div>
+                    <div class="flex gap-2">
+                        <button id="startBtn" class="flex-1 bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded transition shadow-md flex justify-center items-center">
+                            ▶ 시작
+                        </button>
+                        <button id="pauseBtn" class="flex-1 bg-amber-500 hover:bg-amber-600 text-white font-bold py-2 px-4 rounded transition shadow-md flex justify-center items-center" disabled>
+                            ⏸ 일시정지
+                        </button>
+                        <button id="resetBtn" class="flex-1 bg-slate-500 hover:bg-slate-600 text-white font-bold py-2 px-4 rounded transition shadow-md flex justify-center items-center">
+                            🔄 초기화
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section class="lg:col-span-7 flex flex-col gap-6">
+            
+            <!-- Activity Sheet Table -->
+            <div class="bg-white rounded-xl shadow-lg p-5">
+                <h2 class="text-xl font-bold mb-4 flex items-center">
+                    <span class="w-2 h-6 bg-green-500 rounded mr-2"></span>
+                    해보기 활동지 기록
+                </h2>
+                <div class="overflow-x-auto">
+                    <table class="min-w-full border-collapse border border-slate-300 text-center text-sm md:text-base">
+                        <thead class="bg-slate-100">
+                            <tr>
+                                <th class="border border-slate-300 py-2 px-2 w-1/3">위로 올라가기 시작할 때<br><span class="text-xs text-slate-500 font-normal">(가속 상승, \( +a \))</span></th>
+                                <th class="border border-slate-300 py-2 px-2 w-1/3">등속도 운동을 할 때<br><span class="text-xs text-slate-500 font-normal">(등속 상승, \( a=0 \))</span></th>
+                                <th class="border border-slate-300 py-2 px-2 w-1/3">위로 올라가다가 멈추기 직전<br><span class="text-xs text-slate-500 font-normal">(감속 상승, \( -a \))</span></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                <td class="border border-slate-300 py-3 px-2">
+                                    <div class="flex justify-between px-1 mb-1 text-xs sm:text-sm"><span>가속도 \( a \) :</span> <div><span id="valA1" class="font-bold text-blue-600">-</span> \( \mathrm{m/s^2} \)</div></div>
+                                    <div class="flex justify-between px-1 text-xs sm:text-sm"><span>몸무게 \( N \) :</span> <div><span id="valW1" class="font-bold text-green-600">-</span> \( \mathrm{kg} \)중</div></div>
+                                </td>
+                                <td class="border border-slate-300 py-3 px-2">
+                                    <div class="flex justify-between px-1 mb-1 text-xs sm:text-sm"><span>가속도 \( a \) :</span> <div><span id="valA2" class="font-bold text-blue-600">-</span> \( \mathrm{m/s^2} \)</div></div>
+                                    <div class="flex justify-between px-1 text-xs sm:text-sm"><span>몸무게 \( N \) :</span> <div><span id="valW2" class="font-bold text-green-600">-</span> \( \mathrm{kg} \)중</div></div>
+                                </td>
+                                <td class="border border-slate-300 py-3 px-2">
+                                    <div class="flex justify-between px-1 mb-1 text-xs sm:text-sm"><span>가속도 \( a \) :</span> <div><span id="valA3" class="font-bold text-blue-600">-</span> \( \mathrm{m/s^2} \)</div></div>
+                                    <div class="flex justify-between px-1 text-xs sm:text-sm"><span>몸무게 \( N \) :</span> <div><span id="valW3" class="font-bold text-green-600">-</span> \( \mathrm{kg} \)중</div></div>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="bg-white rounded-xl shadow-lg p-5 flex-grow">
+                <h2 class="text-xl font-bold mb-4 flex items-center">
+                    <span class="w-2 h-6 bg-purple-500 rounded mr-2"></span>
+                    시간에 따른 운동 및 무게 실시간 그래프
+                </h2>
+                
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <!-- Acceleration Graph -->
+                    <div class="relative h-48 w-full border border-slate-200 rounded p-2">
+                        <canvas id="accelChart"></canvas>
+                    </div>
+                    <!-- Velocity Graph -->
+                    <div class="relative h-48 w-full border border-slate-200 rounded p-2">
+                        <canvas id="veloChart"></canvas>
+                    </div>
+                    <!-- Apparent Weight Graph -->
+                    <div class="relative h-56 w-full border border-slate-200 rounded p-2 md:col-span-2">
+                        <canvas id="weightChart"></canvas>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Theory Explanation Box -->
+            <div class="bg-blue-50 border border-blue-200 rounded-xl shadow-md p-5 flex-grow">
+                <h3 class="text-lg font-bold text-blue-900 mb-3 flex items-center">
+                    <span class="text-xl mr-2">💡</span>관성력과 겉보기 무게 (등가원리)
+                </h3>
+                <p class="text-slate-700 text-sm md:text-base leading-relaxed mb-3">
+                    엘리베이터가 가속 운동을 할 때, 내부의 관찰자는 가속도 \( a \)와 <strong>반대 방향</strong>으로 힘을 받는 것처럼 느끼는데, 이를 <strong>관성력</strong>이라고 합니다.
+                </p>
+                <div class="bg-white p-3 rounded-lg border border-blue-100 text-center text-base md:text-lg mb-3 shadow-inner flex justify-center items-center gap-3">
+                    <span class="font-bold text-slate-700">관성력</span>
+                    <span class="text-red-600 font-bold text-xl">\( F = -ma \)</span>
+                </div>
+                <p class="text-slate-700 text-sm md:text-base leading-relaxed mb-3">
+                    체중계의 눈금은 체중계가 사람을 위로 떠받치는 <strong>수직항력 \( N \)</strong>의 크기입니다. 승강기가 위로 가속(\( +a \))할 때, 사람에게 작용하는 알짜힘 \( \Sigma F \) 공식에 의해 몸무게가 변합니다.
+                </p>
+                <div class="bg-white p-3 rounded-lg border border-blue-100 text-center text-sm md:text-base shadow-inner">
+                    <p class="mb-2 text-slate-700">알짜힘 \( \Sigma F \) = 수직항력 \( (N) \) - 중력 \( (mg) = ma \)</p>
+                    <div class="text-lg md:text-xl mt-3 font-bold flex justify-center items-center flex-wrap gap-2">
+                        <span class="text-green-600">\( N \)</span> \( = \) <span class="text-blue-600">\( mg \)</span> \( + \) <span class="text-red-600">\( ma \)</span> \( = m(g+a) \)
+                    </div>
+                </div>
+                <p class="text-slate-500 text-xs mt-3 bg-white p-2 rounded border border-slate-100 leading-relaxed">
+                    * 위 공식을 통해 승강기가 위로 가속할 때(\( +a \))는 수직항력 \( N \)이 커져 몸무게가 무겁게 측정되고, 아래로 가속할 때(\( -a \))는 가볍게 측정됨을 알 수 있습니다.
+                </p>
+            </div>
+
+        </section>
+    </main>
+
+    <script>
+        // Constants & Config
+        const G = 9.8; // Gravity m/s^2
+        
+        // Physics variables (mutable based on presets)
+        let ACCEL_UP = 4.9; 
+        let ACCEL_DOWN = -4.9;
+        
+        // Time parameters (seconds)
+        let T_START = 0;
+        let T_ACCEL_END = 3;
+        let T_CONST_END = 6;
+        let T_DECEL_END = 9;
+        let T_TOTAL = 10; 
+
+        // App State
+        let isPlaying = false;
+        let isPaused = false;
+        let currentTime = 0;
+        let lastTimestamp = 0;
+        let reqAnimFrameId = null;
+        let lastDeci = -1; // Tracks current time decimal for real-time charting
+
+        // DOM Elements
+        const massInput = document.getElementById('massInput');
+        const startBtn = document.getElementById('startBtn');
+        const pauseBtn = document.getElementById('pauseBtn');
+        const resetBtn = document.getElementById('resetBtn');
+        const phaseIndicator = document.getElementById('phaseIndicator');
+
+        // Table Elements
+        const cells = {
+            a1: document.getElementById('valA1'), w1: document.getElementById('valW1'),
+            a2: document.getElementById('valA2'), w2: document.getElementById('valW2'),
+            a3: document.getElementById('valA3'), w3: document.getElementById('valW3')
+        };
+
+        // Canvas Setup
+        const canvas = document.getElementById('simCanvas');
+        const ctx = canvas.getContext('2d');
+        
+        const presetBtns = {
+            default: document.getElementById('presetDefault'),
+            apt: document.getElementById('presetApt'),
+            b63: document.getElementById('preset63')
+        };
+        const presetDesc = document.getElementById('presetDesc');
+        let METERS_PER_FLOOR = 3; // 층고 계산 변수 추가
+
+        function setPreset(type) {
+            Object.values(presetBtns).forEach(btn => btn.classList.remove('active'));
+            
+            if (type === 'default') {
+                ACCEL_UP = 4.9; ACCEL_DOWN = -4.9;
+                T_ACCEL_END = 3; T_CONST_END = 6; T_DECEL_END = 9; T_TOTAL = 10;
+                presetBtns.default.classList.add('active');
+                presetDesc.innerHTML = "<strong>기본(단축)</strong>: 모든 구간의 특징을 빠르게 확인할 수 있도록 시간을 단축한 기본 설정입니다.";
+                METERS_PER_FLOOR = 3;
+            } else if (type === 'apt') {
+                // 20층 아파트 (약 60m): a=1.5m/s², 최고속도 3m/s
+                ACCEL_UP = 1.5; ACCEL_DOWN = -1.5;
+                T_ACCEL_END = 2;   // 2초 가속 (v=3m/s, 3m)
+                T_CONST_END = 20;  // 18초 등속 (54m)
+                T_DECEL_END = 22;  // 2초 감속 (3m)
+                T_TOTAL = 23;      // 총 60m 이동
+                presetBtns.apt.classList.add('active');
+                presetDesc.innerHTML = "<strong>20층 아파트 설계</strong>: 승차감을 위해 보통 가속도가 \\( 1.5 \\, \\mathrm{m/s^2} \\) 이하가 되도록 설계합니다. 도달 속도가 빠르지 않아 가속 구간(약 2초)이 상대적으로 짧습니다.";
+                METERS_PER_FLOOR = 3; // 아파트는 보통 1층당 3m
+            } else if (type === 'b63') {
+                // 63빌딩 (약 250m): a=3.0m/s², 최고속도 9m/s
+                ACCEL_UP = 3.0; ACCEL_DOWN = -3.0;
+                T_ACCEL_END = 3;   // 3초 가속 (v=9m/s, 13.5m)
+                T_CONST_END = 28;  // 25초 등속 (225m)
+                T_DECEL_END = 31;  // 3초 감속 (13.5m)
+                T_TOTAL = 32;      // 총 252m 이동
+                presetBtns.b63.classList.add('active');
+                presetDesc.innerHTML = "<strong>63빌딩 초고속 승강기 설계</strong>: 이동 시간을 줄이기 위해 높은 가속도(약 \\( 3.0 \\, \\mathrm{m/s^2} \\))를 사용합니다. 단, 탑승자의 어지럼증이나 귀 먹먹함을 방지하기 위해 가속 시간을 3~5초 이내로 제한하여 빠르게 등속 구간에 진입하도록 설계합니다.";
+                METERS_PER_FLOOR = 4; // 대형 빌딩은 층고가 높으므로 1층당 4m로 계산
+            }
+
+            // MathJax 동적 렌더링 업데이트
+            if (window.MathJax && typeof MathJax.typesetPromise === 'function') {
+                MathJax.typesetPromise([presetDesc]).catch(err => console.log(err));
+            }
+            
+            // X축이 변경되므로 그래프 레이블 재초기화 필요
+            reinitChartData();
+            resetSimulation();
+        }
+
+        presetBtns.default.addEventListener('click', () => setPreset('default'));
+        presetBtns.apt.addEventListener('click', () => setPreset('apt'));
+        presetBtns.b63.addEventListener('click', () => setPreset('b63'));
+
+
+        function resizeCanvas() {
+            canvas.width = canvas.parentElement.clientWidth;
+            canvas.height = canvas.parentElement.clientHeight;
+            drawSimulation();
+        }
+        window.addEventListener('resize', resizeCanvas);
+
+        function getPhysicsState(t) {
+            let a = 0; let v = 0; let y = 0; let phase = 0;
+            const max_v = ACCEL_UP * T_ACCEL_END;
+
+            if (t <= T_START) {
+                a = 0; v = 0; y = 0; phase = 0;
+            } else if (t <= T_ACCEL_END) {
+                a = ACCEL_UP;
+                v = a * t;
+                y = 0.5 * a * t * t;
+                phase = 1;
+            } else if (t <= T_CONST_END) {
+                a = 0;
+                v = max_v;
+                let y0 = 0.5 * ACCEL_UP * Math.pow(T_ACCEL_END, 2);
+                y = y0 + v * (t - T_ACCEL_END);
+                phase = 2;
+            } else if (t <= T_DECEL_END) {
+                a = ACCEL_DOWN;
+                let dt = t - T_CONST_END;
+                v = max_v + a * dt;
+                
+                let y0 = 0.5 * ACCEL_UP * Math.pow(T_ACCEL_END, 2) + max_v * (T_CONST_END - T_ACCEL_END);
+                y = y0 + max_v * dt + 0.5 * a * dt * dt;
+                if(v < 0) v = 0;
+                phase = 3;
+            } else {
+                a = 0; v = 0;
+                let y_total = 0.5 * ACCEL_UP * Math.pow(T_ACCEL_END, 2) + 
+                              max_v * (T_CONST_END - T_ACCEL_END) + 
+                              max_v * (T_DECEL_END - T_CONST_END) + 0.5 * ACCEL_DOWN * Math.pow(T_DECEL_END - T_CONST_END, 2);
+                y = y_total;
+                phase = 4;
+            }
+
+            const m = parseFloat(massInput.value);
+            // 겉보기 무게 N = m(g+a). (kg중 단위)
+            const weight_kgf = m * (G + a) / G;
+            
+            return { t, a, v, y, phase, m, weight_kgf };
+        }
+
+        function drawArrow(ctx, fromX, fromY, toX, toY, color, label, labelOffsetX = 10, labelOffsetY = 5) {
+            const headlen = 10;
+            const dx = toX - fromX;
+            const dy = toY - fromY;
+            const angle = Math.atan2(dy, dx);
+            
+            ctx.beginPath();
+            ctx.strokeStyle = color;
+            ctx.lineWidth = 3;
+            ctx.moveTo(fromX, fromY);
+            ctx.lineTo(toX, toY);
+            ctx.lineTo(toX - headlen * Math.cos(angle - Math.PI / 6), toY - headlen * Math.sin(angle - Math.PI / 6));
+            ctx.moveTo(toX, toY);
+            ctx.lineTo(toX - headlen * Math.cos(angle + Math.PI / 6), toY - headlen * Math.sin(angle + Math.PI / 6));
+            ctx.stroke();
+
+            if (label) {
+                ctx.font = "bold 13px 'Noto Sans KR'";
+                ctx.textAlign = "center";
+                // 텍스트 가독성을 위한 흰색 테두리 효과
+                ctx.lineWidth = 3;
+                ctx.strokeStyle = "rgba(255, 255, 255, 0.9)";
+                ctx.strokeText(label, toX + labelOffsetX, toY + labelOffsetY);
+                
+                ctx.fillStyle = color;
+                ctx.fillText(label, toX + labelOffsetX, toY + labelOffsetY);
+            }
+        }
+
+        function drawPerson(ctx, cx, cy, w, h) {
+            ctx.strokeStyle = "#1e293b";
+            ctx.lineWidth = 3;
+            ctx.lineCap = "round";
+            ctx.lineJoin = "round";
+            
+            // Head
+            ctx.beginPath();
+            ctx.arc(cx, cy - h*0.4, w*0.3, 0, Math.PI*2);
+            ctx.fillStyle = "#fcd34d";
+            ctx.fill();
+            ctx.stroke();
+            
+            // Body
+            ctx.beginPath();
+            ctx.moveTo(cx, cy - h*0.4 + w*0.3); // Neck
+            ctx.lineTo(cx, cy + h*0.1); // Torso
+            // Legs (발끝이 cy + h*0.45 에 위치함)
+            ctx.lineTo(cx - w*0.4, cy + h*0.45); 
+            ctx.moveTo(cx, cy + h*0.1);
+            ctx.lineTo(cx + w*0.4, cy + h*0.45);
+            // Arms
+            ctx.moveTo(cx, cy - h*0.2);
+            ctx.lineTo(cx - w*0.5, cy + h*0.1);
+            ctx.moveTo(cx, cy - h*0.2);
+            ctx.lineTo(cx + w*0.5, cy + h*0.1);
+            ctx.stroke();
+        }
+
+        function drawSimulation() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            
+            const state = getPhysicsState(currentTime);
+            
+            const elWidth = 120;
+            const elHeight = 160;
+            
+            // 변위 y를 캔버스 픽셀로 맵핑 (최고점 자동 반영)
+            const maxY = getPhysicsState(T_DECEL_END).y; 
+            const pixelPerY = (canvas.height - elHeight - 60) / maxY;
+            
+            const cx = canvas.width / 2;
+            const baseY = canvas.height - 40; 
+            const elY = baseY - (state.y * pixelPerY); 
+
+            // 1. Draw shaft lines
+            ctx.strokeStyle = "#94a3b8";
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(cx - elWidth/2 - 5, 0); ctx.lineTo(cx - elWidth/2 - 5, canvas.height);
+            ctx.moveTo(cx + elWidth/2 + 5, 0); ctx.lineTo(cx + elWidth/2 + 5, canvas.height);
+            ctx.stroke();
+            for(let i=0; i<canvas.height; i+=40) {
+                ctx.moveTo(cx - elWidth/2 - 5, i); ctx.lineTo(cx - elWidth/2 - 15, i);
+                ctx.moveTo(cx + elWidth/2 + 5, i); ctx.lineTo(cx + elWidth/2 + 15, i);
+            }
+            ctx.stroke();
+
+            // 2. Draw Elevator Box
+            ctx.fillStyle = "rgba(226, 232, 240, 0.9)";
+            ctx.strokeStyle = "#475569";
+            ctx.lineWidth = 4;
+            ctx.fillRect(cx - elWidth/2, elY - elHeight, elWidth, elHeight);
+            ctx.strokeRect(cx - elWidth/2, elY - elHeight, elWidth, elHeight);
+            
+            ctx.beginPath();
+            ctx.moveTo(cx, elY - elHeight);
+            ctx.lineTo(cx, elY);
+            ctx.lineWidth = 2;
+            ctx.strokeStyle = "#94a3b8";
+            ctx.stroke();
+
+            // 3. Draw Scale (체중계)
+            const scaleW = 80;
+            const scaleH = 10;
+            const scaleY = elY - scaleH;
+            ctx.fillStyle = "#334155";
+            ctx.fillRect(cx - scaleW/2, scaleY, scaleW, scaleH);
+            
+            // 좌측 상단에 체중계 눈금 및 층수 표시 (가독성 개선 및 공간 확보)
+            ctx.fillStyle = "rgba(255, 255, 255, 0.9)";
+            ctx.fillRect(10, 10, 220, 70); 
+            ctx.strokeStyle = "#cbd5e1";
+            ctx.lineWidth = 1;
+            ctx.strokeRect(10, 10, 220, 70);
+            
+            // 체중계 눈금 텍스트
+            ctx.fillStyle = "#16a34a"; 
+            ctx.font = "bold 16px 'Noto Sans KR'";
+            ctx.textAlign = "left";
+            ctx.fillText("체중계 눈금 : " + state.weight_kgf.toFixed(1) + " kg중", 20, 36);
+
+            // 현재 층수 계산 및 텍스트 (시작을 1층으로 가정)
+            let currentFloor = Math.floor(state.y / METERS_PER_FLOOR) + 1;
+            ctx.fillStyle = "#0f172a";
+            ctx.fillText("현재 위치 : " + currentFloor + "층", 20, 64);
+
+            // 4. Draw Person (체중계 위에 정확히 위치하도록 보정)
+            const personHeight = 90;
+            const personWidth = 40;
+            // drawPerson에서 발끝 Y좌표가 cy + h*0.45 이므로, 체중계 위(scaleY)에 맞춤
+            const cy = scaleY - (personHeight * 0.45); 
+            drawPerson(ctx, cx, cy, personWidth, personHeight);
+
+            // 5. Draw Vectors (물리량 시각화)
+            // 가속도가 작을 때(예: 1.5m/s²)도 잘 보이도록 벡터 길이를 충분히 설정
+            const vectorScale = 80 / G; 
+            const centerMassY = cy - personHeight * 0.1; // 몸통 중심
+
+            // A. 중력(mg) - 항상 아래로 (중심에서 약간 왼쪽으로 이동하여 가독성 확보)
+            const gLen = G * vectorScale;
+            drawArrow(ctx, cx - 25, centerMassY, cx - 25, centerMassY + gLen, "#2563eb", "중력 (mg)", 0, 20);
+
+            // B. 관성력(-ma) - 가속도 반대 방향 (중력 벡터와 겹치지 않게 더 왼쪽으로 이동)
+            if (Math.abs(state.a) > 0.1) { 
+                const iLen = -state.a * vectorScale; 
+                drawArrow(ctx, cx - 55, centerMassY, cx - 55, centerMassY + iLen, "#dc2626", "관성력 (-ma)", 0, iLen > 0 ? 20 : -10);
+            }
+
+            // C. 겉보기 무게(수직항력 N) - 체중계에서 사람을 떠받치는 위쪽 방향 (오른쪽으로 이동)
+            const nLen = (G + state.a) * vectorScale;
+            drawArrow(ctx, cx + 25, scaleY, cx + 25, scaleY - nLen, "#16a34a", "수직항력 (N)", 0, -10);
+
+            updateUI(state);
+        }
+
+        function updateUI(state) {
+            let phaseText = "대기 중";
+            let phaseColor = "bg-slate-200 text-slate-800";
+            if(state.phase === 1) { phaseText = "1. 가속 상승 중"; phaseColor = "bg-blue-200 text-blue-800"; }
+            else if(state.phase === 2) { phaseText = "2. 등속 상승 중"; phaseColor = "bg-green-200 text-green-800"; }
+            else if(state.phase === 3) { phaseText = "3. 감속 상승 중"; phaseColor = "bg-amber-200 text-amber-800"; }
+            else if(state.phase === 4) { phaseText = "도착 완료"; phaseColor = "bg-slate-300 text-slate-800"; }
+            
+            phaseIndicator.textContent = phaseText;
+            phaseIndicator.className = `text-sm font-semibold px-3 py-1 rounded-full ${phaseColor}`;
+
+            // 테이블 자동 기록 (해당 구간일 때 지속적으로 업데이트되어 최종 값 고정)
+            if(state.phase === 1) {
+                cells.a1.textContent = state.a.toFixed(1);
+                cells.w1.textContent = state.weight_kgf.toFixed(1);
+            } else if (state.phase === 2) {
+                cells.a2.textContent = state.a.toFixed(1);
+                cells.w2.textContent = state.weight_kgf.toFixed(1);
+            } else if (state.phase === 3) {
+                cells.a3.textContent = state.a.toFixed(1);
+                cells.w3.textContent = state.weight_kgf.toFixed(1);
+            }
+            
+            drawChartCurrentTimeLine();
+        }
+
+        let chartData = { labels: [], a: [], v: [], w: [], constantMass: [] };
+        let charts = {};
+
+        function reinitChartData() {
+            chartData = { labels: [], a: [], v: [], w: [], constantMass: [] };
+            // 모든 시간 레이블을 미리 만들고 빈 데이터(null)로 채움 -> 실시간으로 데이터를 교체
+            for(let t = 0; t <= T_TOTAL + 0.1; t += 0.1) {
+                chartData.labels.push(t.toFixed(1));
+                chartData.a.push(null);
+                chartData.v.push(null);
+                chartData.w.push(null);
+                chartData.constantMass.push(null);
+            }
+            
+            if(charts.accel) {
+                charts.accel.data.labels = chartData.labels;
+                charts.velo.data.labels = chartData.labels;
+                charts.weight.data.labels = chartData.labels;
+                charts.accel.data.datasets[0].data = chartData.a;
+                charts.velo.data.datasets[0].data = chartData.v;
+                charts.weight.data.datasets[0].data = chartData.constantMass;
+                charts.weight.data.datasets[1].data = chartData.w;
+            }
+        }
+
+        function initCharts() {
+            reinitChartData();
+
+            const commonOptions = {
+                responsive: true, maintainAspectRatio: false,
+                animation: false, 
+                elements: { point: { radius: 0 }, line: { borderWidth: 2 } },
+                interaction: { mode: 'index', intersect: false },
+                scales: { 
+                    x: { title: { display: true, text: '시간 (s)'}, ticks: { maxTicksLimit: 15 } },
+                    y: { suggestedMin: 0 }
+                }
+            };
+
+            const ctxA = document.getElementById('accelChart').getContext('2d');
+            charts.accel = new Chart(ctxA, {
+                type: 'line',
+                data: {
+                    labels: chartData.labels,
+                    datasets: [{ label: '가속도 (m/s²)', data: chartData.a, borderColor: '#2563eb', backgroundColor: 'rgba(37, 99, 235, 0.1)', fill: true, stepped: true }]
+                },
+                options: { ...commonOptions, plugins: { title: { display: true, text: '가속도-시간 그래프' } }, scales: { ...commonOptions.scales, y: { suggestedMin: -5, suggestedMax: 5 } } }
+            });
+
+            const ctxV = document.getElementById('veloChart').getContext('2d');
+            charts.velo = new Chart(ctxV, {
+                type: 'line',
+                data: {
+                    labels: chartData.labels,
+                    datasets: [{ label: '속도 (m/s)', data: chartData.v, borderColor: '#8b5cf6', backgroundColor: 'rgba(139, 92, 246, 0.1)', fill: true }]
+                },
+                options: { ...commonOptions, plugins: { title: { display: true, text: '속도-시간 그래프' } }, scales: { ...commonOptions.scales, y: { suggestedMin: 0, suggestedMax: 10 } } }
+            });
+
+            const ctxW = document.getElementById('weightChart').getContext('2d');
+            charts.weight = new Chart(ctxW, {
+                type: 'line',
+                data: {
+                    labels: chartData.labels,
+                    datasets: [
+                        { label: '실제 질량 (kg)', data: chartData.constantMass, borderColor: '#94a3b8', borderDash: [5, 5], borderWidth: 1 },
+                        { label: '체중계 눈금 (kg중)', data: chartData.w, borderColor: '#16a34a', backgroundColor: 'rgba(22, 163, 74, 0.1)', fill: true, stepped: true }
+                    ]
+                },
+                options: { ...commonOptions, plugins: { title: { display: true, text: '몸무게-시간 그래프' } } }
+            });
+        }
+
+        // 현재 진행 시간을 세로선으로 표시하는 차트 플러그인
+        const verticalLinePlugin = {
+            id: 'verticalLine',
+            afterDraw: (chart) => {
+                if(currentTime > 0) {
+                    const ctx = chart.ctx;
+                    const xAxis = chart.scales.x;
+                    const yAxis = chart.scales.y;
+                    
+                    let ratio = currentTime / T_TOTAL;
+                    if (ratio > 1) ratio = 1;
+                    const x = xAxis.left + ratio * (xAxis.right - xAxis.left);
+                    
+                    ctx.save();
+                    ctx.beginPath();
+                    ctx.moveTo(x, yAxis.top);
+                    ctx.lineTo(x, yAxis.bottom);
+                    ctx.lineWidth = 2;
+                    ctx.strokeStyle = '#ef4444';
+                    ctx.setLineDash([5, 5]);
+                    ctx.stroke();
+                    ctx.restore();
+                }
+            }
+        };
+        Chart.register(verticalLinePlugin);
+
+        function drawChartCurrentTimeLine() {
+            if(charts.accel) charts.accel.draw();
+            if(charts.velo) charts.velo.draw();
+            if(charts.weight) charts.weight.draw();
+        }
+
+        function animate(timestamp) {
+            if (!lastTimestamp) lastTimestamp = timestamp;
+            const deltaTime = (timestamp - lastTimestamp) / 1000; 
+            lastTimestamp = timestamp;
+
+            if (isPlaying && !isPaused) {
+                currentTime += deltaTime;
+                if (currentTime >= T_TOTAL) {
+                    currentTime = T_TOTAL;
+                    isPlaying = false;
+                    startBtn.disabled = false;
+                    pauseBtn.disabled = true;
+                    startBtn.innerHTML = "▶ 시작";
+                }
+
+                // 0.1초 단위로 실시간 데이터 갱신
+                let currentDeci = Math.floor(currentTime * 10);
+                if (currentDeci > lastDeci && currentDeci < chartData.labels.length) {
+                    const m = parseFloat(massInput.value);
+                    for (let i = Math.max(0, lastDeci + 1); i <= currentDeci; i++) {
+                        if(i < chartData.labels.length) {
+                            let t = i / 10;
+                            let s = getPhysicsState(t);
+                            chartData.a[i] = s.a;
+                            chartData.v[i] = s.v;
+                            chartData.w[i] = s.weight_kgf;
+                            chartData.constantMass[i] = m;
+                        }
+                    }
+                    charts.accel.update('none');
+                    charts.velo.update('none');
+                    charts.weight.update('none');
+                    lastDeci = currentDeci;
+                }
+            }
+
+            drawSimulation();
+            reqAnimFrameId = requestAnimationFrame(animate);
+        }
+
+        startBtn.addEventListener('click', () => {
+            if (!isPlaying && currentTime >= T_TOTAL) {
+                resetSimulation();
+            }
+            isPlaying = true;
+            isPaused = false;
+            startBtn.disabled = true;
+            pauseBtn.disabled = false;
+            lastTimestamp = performance.now();
+        });
+
+        pauseBtn.addEventListener('click', () => {
+            isPaused = true;
+            isPlaying = false;
+            startBtn.disabled = false;
+            pauseBtn.disabled = true;
+            startBtn.innerHTML = "▶ 계속";
+        });
+
+        resetBtn.addEventListener('click', resetSimulation);
+
+        massInput.addEventListener('change', () => {
+            let m = parseFloat(massInput.value);
+            if(m < 30) massInput.value = 30;
+            if(m > 150) massInput.value = 150;
+            
+            // 실시간 반영: 현재 그려진 부분까지만 질량 다시 갱신
+            for(let i=0; i<=lastDeci; i++) {
+                if(i < chartData.labels.length) {
+                    let t = i / 10;
+                    chartData.w[i] = getPhysicsState(t).weight_kgf;
+                    chartData.constantMass[i] = m;
+                }
+            }
+            charts.weight.update('none');
+            if(!isPlaying && !isPaused) drawSimulation(); 
+        });
+
+        function resetSimulation() {
+            isPlaying = false;
+            isPaused = false;
+            currentTime = 0;
+            lastDeci = -1;
+            startBtn.disabled = false;
+            pauseBtn.disabled = true;
+            startBtn.innerHTML = "▶ 시작";
+            
+            ['a1','w1','a2','w2','a3','w3'].forEach(id => cells[id].textContent = "-");
+            lastTimestamp = 0;
+
+            // 차트 데이터 초기화 (Null로 덮어쓰기)
+            for(let i=0; i<chartData.labels.length; i++) {
+                chartData.a[i] = null;
+                chartData.v[i] = null;
+                chartData.w[i] = null;
+                chartData.constantMass[i] = null;
+            }
+            charts.accel.update('none');
+            charts.velo.update('none');
+            charts.weight.update('none');
+            
+            drawSimulation();
+        }
+
+        window.onload = () => {
+            resizeCanvas();
+            initCharts();
+            drawSimulation(); 
+            reqAnimFrameId = requestAnimationFrame(animate);
+        };
+    </script>
+</body>
+</html>
