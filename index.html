@@ -1,0 +1,2445 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>승강기 등가원리 시뮬레이션</title>
+
+    <!-- Fonts: Inter & Noto Sans KR for crisp Korean/English legibility -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+KR:wght@400;500;700;800&display=swap" rel="stylesheet">
+
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <!-- MathJax Configuration (No polyfill.io) -->
+    <script>
+        window.MathJax = {
+            tex: {
+                inlineMath: [['$', '$'], ['\\(', '\\)']],
+                displayMath: [['$$', '$$'], ['\\[', '\\]']]
+            },
+            chtml: { scale: 1.0 },
+            startup: {
+                typeset: true
+            }
+        };
+    </script>
+    <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+
+    <style>
+        /* Typography & Global Polish */
+        :root {
+            color-scheme: light;
+        }
+        html, body {
+            font-family: 'Inter', 'Noto Sans KR', -apple-system, BlinkMacSystemFont, sans-serif;
+            overflow-x: hidden;
+        }
+        .tabular-nums {
+            font-variant-numeric: tabular-nums;
+        }
+        .math-serif {
+            font-family: 'Times New Roman', Georgia, Cambria, serif;
+            font-style: italic;
+        }
+
+        /* Crisp Responsive Canvas */
+        canvas {
+            display: block;
+            width: 100%;
+            height: auto;
+            border-radius: 0.875rem;
+            touch-action: none;
+        }
+
+        /* Preset Button Active State */
+        .preset-btn.active-btn {
+            background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
+            color: #ffffff;
+            border-color: #1d4ed8;
+            box-shadow: 0 4px 12px -2px rgba(37, 99, 235, 0.35);
+        }
+
+        /* Speed Chip Active State */
+        .speed-btn.active-speed {
+            background-color: #0f172a;
+            color: #ffffff;
+            border-color: #0f172a;
+        }
+
+        /* Smooth Row Highlight */
+        .table-row-phase {
+            transition: background-color 0.25s ease, box-shadow 0.25s ease;
+        }
+        .phase-active-up {
+            background-color: #fef2f2 !important;
+            box-shadow: inset 4px 0 0 #ef4444;
+        }
+        .phase-active-const {
+            background-color: #f0fdf4 !important;
+            box-shadow: inset 4px 0 0 #16a34a;
+        }
+        .phase-active-down {
+            background-color: #eff6ff !important;
+            box-shadow: inset 4px 0 0 #2563eb;
+        }
+
+        /* Custom Range Input */
+        input[type="range"] {
+            accent-color: #2563eb;
+        }
+
+        /* Toast Fade */
+        #toastMsg {
+            transition: opacity 0.25s ease, transform 0.25s ease;
+        }
+    </style>
+</head>
+<body class="bg-gradient-to-br from-slate-100 via-slate-50 to-blue-50/40 min-h-screen text-slate-800 antialiased py-4 px-3 sm:py-7 sm:px-6">
+
+    <!-- Main Container -->
+    <div class="max-w-7xl mx-auto space-y-5 sm:space-y-6">
+
+        <!-- Header -->
+        <header class="text-center space-y-1.5 px-2">
+            <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-blue-100/80 text-blue-700 text-xs font-bold tracking-wide mb-1">
+                <span class="w-2 h-2 rounded-full bg-blue-600 animate-pulse"></span>
+                역학과 에너지 · 해 보기 활동 &amp; Step 2 시뮬레이션
+            </div>
+            <h1 class="text-2xl sm:text-4xl font-extrabold text-slate-900 tracking-tight">
+                승강기 등가원리 시뮬레이션
+            </h1>
+            <p class="text-sm sm:text-base text-slate-600 font-medium">
+                승강기의 가속도와 몸무게 변화의 관계 알아보기
+            </p>
+        </header>
+
+        <!-- Control Panel Card -->
+        <section class="bg-white/95 backdrop-blur p-4 sm:p-6 rounded-2xl shadow-sm border border-slate-200/90 space-y-4">
+            <div class="flex flex-col xl:flex-row gap-4 xl:items-center xl:justify-between">
+
+                <!-- Mass Control -->
+                <div class="flex flex-wrap items-center gap-3 bg-slate-100/90 px-4 py-2.5 rounded-xl border border-slate-200/80">
+                    <label for="massInput" class="text-sm font-bold text-slate-700 whitespace-nowrap">
+                        탑승자 질량 ($m$)
+                    </label>
+                    <input
+                        type="range"
+                        id="massSlider"
+                        min="30"
+                        max="150"
+                        step="1"
+                        value="60"
+                        class="w-24 sm:w-28 cursor-pointer"
+                        aria-label="탑승자 질량 슬라이더"
+                    >
+                    <div class="flex items-center gap-1.5">
+                        <input
+                            type="number"
+                            id="massInput"
+                            value="60"
+                            min="10"
+                            max="200"
+                            step="1"
+                            class="w-16 px-2 py-1.5 bg-white border border-slate-300 rounded-lg text-center text-sm font-bold text-slate-800 tabular-nums focus:outline-none focus:ring-2 focus:ring-blue-500"
+                            aria-label="탑승자 질량 입력"
+                        >
+                        <span class="text-sm font-semibold text-slate-600">$\mathrm{kg}$</span>
+                    </div>
+                </div>
+
+                <!-- Scenario Presets -->
+                <div class="grid grid-cols-2 sm:flex sm:flex-wrap gap-2" role="group" aria-label="시나리오 프리셋">
+                    <button
+                        id="presetDefault"
+                        type="button"
+                        class="preset-btn active-btn px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-slate-700 text-xs sm:text-sm font-bold hover:bg-slate-50 transition-all cursor-pointer"
+                        onclick="setPreset('default')"
+                    >
+                        기본 설정 (5층)
+                    </button>
+                    <button
+                        id="presetApt"
+                        type="button"
+                        class="preset-btn px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-slate-700 text-xs sm:text-sm font-bold hover:bg-slate-50 transition-all cursor-pointer"
+                        onclick="setPreset('apt')"
+                    >
+                        20층 아파트 (완만)
+                    </button>
+                    <button
+                        id="preset63"
+                        type="button"
+                        class="preset-btn px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-slate-700 text-xs sm:text-sm font-bold hover:bg-slate-50 transition-all cursor-pointer"
+                        onclick="setPreset('b63')"
+                    >
+                        63빌딩 (초고속)
+                    </button>
+                    <button
+                        id="presetCustom"
+                        type="button"
+                        class="preset-btn px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-slate-700 text-xs sm:text-sm font-bold hover:bg-slate-50 transition-all cursor-pointer"
+                        onclick="setPreset('custom')"
+                    >
+                        직접 설정
+                    </button>
+                </div>
+
+                <!-- Playback Actions -->
+                <div class="flex flex-wrap items-center gap-2 sm:gap-2.5">
+                    <button
+                        id="playPauseBtn"
+                        type="button"
+                        onclick="togglePlayPause()"
+                        class="flex-1 sm:flex-none px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 active:scale-[0.98] text-white text-sm font-bold rounded-xl shadow-sm transition-all flex items-center justify-center gap-1.5 cursor-pointer"
+                    >
+                        <svg id="playIcon" class="w-4 h-4" fill="currentColor" viewBox="0 0 20 20">
+                            <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM9.555 7.168A1 1 0 008 8v4a1 1 0 001.555.832l3-2a1 1 0 000-1.664l-3-2z" clip-rule="evenodd"></path>
+                        </svg>
+                        <span id="playBtnText">시작</span>
+                    </button>
+
+                    <button
+                        type="button"
+                        onclick="resetSimulation()"
+                        class="flex-1 sm:flex-none px-4 py-2.5 bg-slate-600 hover:bg-slate-700 active:scale-[0.98] text-white text-sm font-bold rounded-xl shadow-sm transition-all flex items-center justify-center gap-1.5 cursor-pointer"
+                    >
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path>
+                        </svg>
+                        초기화
+                    </button>
+
+                    <!-- Playback Speed Selector -->
+                    <div class="inline-flex rounded-xl border border-slate-300 bg-slate-100 p-0.5" role="group" aria-label="재생 배속">
+                        <button type="button" id="speed1" class="speed-btn active-speed px-2.5 py-2 text-xs font-bold rounded-lg text-slate-600 transition-colors cursor-pointer" onclick="setSpeed(1)">1x</button>
+                        <button type="button" id="speed2" class="speed-btn px-2.5 py-2 text-xs font-bold rounded-lg text-slate-600 transition-colors cursor-pointer" onclick="setSpeed(2)">2x</button>
+                        <button type="button" id="speed4" class="speed-btn px-2.5 py-2 text-xs font-bold rounded-lg text-slate-600 transition-colors cursor-pointer" onclick="setSpeed(4)">4x</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Custom Scenario Controls (Shown only for 'custom') -->
+            <div id="customControls" class="hidden bg-slate-50 border border-slate-200 rounded-xl p-4 grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div class="space-y-1">
+                    <div class="flex justify-between text-xs font-bold text-slate-700">
+                        <span>가속도 크기 ($|a|$)</span>
+                        <span id="customAVal" class="text-blue-600 tabular-nums">2.0 m/s²</span>
+                    </div>
+                    <input type="range" id="customASlider" min="0.5" max="5.0" step="0.1" value="2.0" class="w-full cursor-pointer">
+                </div>
+                <div class="space-y-1">
+                    <div class="flex justify-between text-xs font-bold text-slate-700">
+                        <span>가속·감속 시간 ($t_{\text{가속}}$)</span>
+                        <span id="customTAccelVal" class="text-blue-600 tabular-nums">2.0 s</span>
+                    </div>
+                    <input type="range" id="customTAccelSlider" min="1.0" max="5.0" step="0.5" value="2.0" class="w-full cursor-pointer">
+                </div>
+                <div class="space-y-1">
+                    <div class="flex justify-between text-xs font-bold text-slate-700">
+                        <span>등속 이동 시간 ($t_{\text{등속}}$)</span>
+                        <span id="customTConstVal" class="text-blue-600 tabular-nums">4.0 s</span>
+                    </div>
+                    <input type="range" id="customTConstSlider" min="1.0" max="15.0" step="0.5" value="4.0" class="w-full cursor-pointer">
+                </div>
+            </div>
+
+            <!-- Preset Educational Explanation Box -->
+            <div id="presetDesc" class="bg-blue-50/90 text-slate-800 px-4 py-3.5 rounded-xl text-xs sm:text-sm leading-relaxed border border-blue-200/80">
+                <!-- Dynamically filled by JS & typeset via MathJax -->
+            </div>
+        </section>
+
+        <!-- Main Workspace Grid -->
+        <main class="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6 items-start">
+
+            <!-- Left Column: Simulation Canvas -->
+            <section class="lg:col-span-5 bg-white p-4 sm:p-5 rounded-2xl shadow-sm border border-slate-200/90 flex flex-col gap-3">
+                <div class="flex items-center justify-between gap-2">
+                    <h2 class="text-lg font-extrabold text-slate-900">승강기 시뮬레이션</h2>
+                    <span id="phaseBadge" class="px-2.5 py-1 rounded-full text-xs font-bold bg-slate-100 text-slate-600 border border-slate-200">
+                        대기 중 (정지)
+                    </span>
+                </div>
+
+                <!-- Responsive Simulation Canvas Container -->
+                <div class="w-full rounded-2xl overflow-hidden border border-slate-200 shadow-inner bg-slate-100">
+                    <canvas id="simCanvas" aria-label="승강기 내부 탑승자와 힘 벡터 시뮬레이션 화면"></canvas>
+                </div>
+
+                <!-- Vector View Options -->
+                <div class="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs font-semibold text-slate-700">
+                    <label class="inline-flex items-center gap-1.5 cursor-pointer select-none bg-slate-50 px-2.5 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-100">
+                        <input type="checkbox" id="toggleVectors" checked class="rounded accent-blue-600">
+                        힘 벡터 표시
+                    </label>
+                    <label class="inline-flex items-center gap-1.5 cursor-pointer select-none bg-slate-50 px-2.5 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-100">
+                        <input type="checkbox" id="toggleValues" checked class="rounded accent-blue-600">
+                        크기($\mathrm{N}$) 표시
+                    </label>
+                    <label class="inline-flex items-center gap-1.5 cursor-pointer select-none bg-slate-50 px-2.5 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-100" title="중력 끝에 관성력을 꼬리물기로 연결해 수직항력과 비교합니다">
+                        <input type="checkbox" id="toggleTipToTail" class="rounded accent-red-500">
+                        합력 연결 보기
+                    </label>
+                </div>
+
+                <!-- Vector Legend -->
+                <div class="grid grid-cols-3 gap-2 text-center text-[11px] sm:text-xs font-bold pt-1">
+                    <div class="flex items-center justify-center gap-1.5 bg-blue-50 text-blue-700 py-1.5 px-2 rounded-lg border border-blue-100">
+                        <span class="w-3 h-1 rounded-full bg-blue-600 inline-block"></span>
+                        중력 ($m\vec{g}$)
+                    </div>
+                    <div class="flex items-center justify-center gap-1.5 bg-red-50 text-red-700 py-1.5 px-2 rounded-lg border border-red-100">
+                        <span class="w-3 h-1 rounded-full bg-red-500 inline-block"></span>
+                        관성력 ($-m\vec{a}$)
+                    </div>
+                    <div class="flex items-center justify-center gap-1.5 bg-emerald-50 text-emerald-700 py-1.5 px-2 rounded-lg border border-emerald-100">
+                        <span class="w-3 h-1 rounded-full bg-emerald-600 inline-block"></span>
+                        수직항력 ($\vec{N}$)
+                    </div>
+                </div>
+            </section>
+
+            <!-- Right Column: Activity Data Table + Real-time Graphs -->
+            <section class="lg:col-span-7 space-y-5 sm:space-y-6">
+
+                <!-- Activity Sheet Data Table Card -->
+                <div class="bg-white p-4 sm:p-5 rounded-2xl shadow-sm border border-slate-200/90 space-y-3">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <h2 class="text-lg font-extrabold text-slate-900">측정 데이터 <span class="text-xs font-semibold text-slate-500">(해 보기 활동지 기록용)</span></h2>
+                        <span class="text-xs text-slate-500 font-medium">중력가속도 $g = 9.8\,\mathrm{m/s^2}$ 기준</span>
+                    </div>
+
+                    <div class="overflow-x-auto rounded-xl border border-slate-200">
+                        <table class="w-full text-center border-collapse text-xs sm:text-sm">
+                            <thead>
+                                <tr class="bg-slate-100/90 border-b border-slate-200 text-slate-700">
+                                    <th class="py-3 px-2 sm:px-3 font-bold text-left sm:text-center">승강기의 운동 상태</th>
+                                    <th class="py-3 px-2 font-bold whitespace-nowrap">가속도<br><span class="text-[11px] font-semibold text-slate-500">($a$, $\mathrm{m/s^2}$)</span></th>
+                                    <th class="py-3 px-2 font-bold whitespace-nowrap">몸무게<br><span class="text-[11px] font-semibold text-slate-500">($N/g$, kg중)</span></th>
+                                    <th class="py-3 px-2 font-bold whitespace-nowrap">수직항력<br><span class="text-[11px] font-semibold text-slate-500">($N$, $\mathrm{N}$)</span></th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-slate-200 tabular-nums">
+                                <tr id="row-up" class="table-row-phase bg-white">
+                                    <td class="py-3 px-2 sm:px-3 font-semibold text-slate-800 text-left sm:text-center">
+                                        위로 올라가기 시작할 때
+                                        <span class="block text-[11px] font-medium text-red-500 mt-0.5">(가속 상승, $a &gt; 0$)</span>
+                                    </td>
+                                    <td id="data-a-up" class="py-3 px-2 font-bold text-base text-red-600">-</td>
+                                    <td id="data-w-up" class="py-3 px-2 font-extrabold text-base text-slate-900">-</td>
+                                    <td id="data-n-up" class="py-3 px-2 font-bold text-base text-emerald-700">-</td>
+                                </tr>
+                                <tr id="row-const" class="table-row-phase bg-white">
+                                    <td class="py-3 px-2 sm:px-3 font-semibold text-slate-800 text-left sm:text-center">
+                                        등속도 운동을 할 때
+                                        <span class="block text-[11px] font-medium text-emerald-600 mt-0.5">(등속 상승, $a = 0$)</span>
+                                    </td>
+                                    <td id="data-a-const" class="py-3 px-2 font-bold text-base text-slate-700">-</td>
+                                    <td id="data-w-const" class="py-3 px-2 font-extrabold text-base text-slate-900">-</td>
+                                    <td id="data-n-const" class="py-3 px-2 font-bold text-base text-emerald-700">-</td>
+                                </tr>
+                                <tr id="row-down" class="table-row-phase bg-white">
+                                    <td class="py-3 px-2 sm:px-3 font-semibold text-slate-800 text-left sm:text-center">
+                                        위로 올라가다가 멈추기 직전
+                                        <span class="block text-[11px] font-medium text-blue-600 mt-0.5">(감속 상승, $a &lt; 0$)</span>
+                                    </td>
+                                    <td id="data-a-down" class="py-3 px-2 font-bold text-base text-blue-600">-</td>
+                                    <td id="data-w-down" class="py-3 px-2 font-extrabold text-base text-slate-900">-</td>
+                                    <td id="data-n-down" class="py-3 px-2 font-bold text-base text-emerald-700">-</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <!-- Live Equation Readout (Plain HTML for 60fps performance) -->
+                    <div id="liveFormulaBar" class="bg-slate-900 text-slate-100 rounded-xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm tabular-nums">
+                        <div class="font-medium">
+                            <span class="text-slate-400 mr-1.5">실시간 식:</span>
+                            <span class="math-serif text-emerald-300 font-bold">N</span> =
+                            <span class="math-serif">m</span>(<span class="math-serif">g</span> + <span class="math-serif">a</span>) =
+                            <span id="liveEqCalc" class="text-white font-semibold">60 × (9.8 + 0.0) = 588.0 N</span>
+                        </div>
+                        <div class="text-amber-300 font-bold">
+                            체감 무게: <span id="liveEqKg">60.0</span> kg중
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Real-Time Graphs Card -->
+                <div class="bg-white p-4 sm:p-5 rounded-2xl shadow-sm border border-slate-200/90 space-y-2.5">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <h2 class="text-lg font-extrabold text-slate-900">실시간 운동 및 겉보기 무게 그래프</h2>
+                        <span class="text-[11px] sm:text-xs font-medium text-slate-500">
+                            마우스·터치 이동: 수치 확인 · 클릭/드래그: 시점 이동
+                        </span>
+                    </div>
+
+                    <div class="w-full rounded-xl overflow-hidden border border-slate-200 bg-white">
+                        <canvas id="graphCanvas" aria-label="시간에 따른 가속도, 속도, 겉보기 무게 그래프"></canvas>
+                    </div>
+                </div>
+            </section>
+        </main>
+
+        <!-- Theory Section: Inertial Force & Equivalence Principle -->
+        <section class="bg-white p-5 sm:p-6 rounded-2xl shadow-sm border border-slate-200/90 space-y-4">
+            <h2 class="text-xl sm:text-2xl font-extrabold text-slate-900 flex items-center gap-2">
+                <svg class="w-6 h-6 text-blue-600 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                </svg>
+                관성력과 겉보기 무게 이론 (등가원리)
+            </h2>
+
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 text-sm sm:text-base leading-relaxed">
+                <!-- Non-inertial vs Inertial Frame -->
+                <div class="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-3">
+                    <h3 class="font-bold text-slate-900">두 관찰자 시점에서의 힘 분석 (위쪽을 $+$ 방향으로 설정)</h3>
+                    <p>
+                        ① <strong>승강기 안 관찰자 (비관성 좌표계):</strong> 가속도 $\vec{a}$와 반대 방향으로
+                        <span class="text-red-600 font-bold">관성력 $\vec{F}_{\text{관성}} = -m\vec{a}$</span>가 작용하는 것처럼 보입니다.
+                        이 좌표계에서 사람은 정지해 있으므로 힘의 평형을 이룹니다.
+                    </p>
+                    <div class="bg-white py-2.5 px-3 rounded-lg border border-slate-200 text-center font-semibold">
+                        $N + F_{\text{관성}} - mg = 0 \;\Rightarrow\; N - ma - mg = 0 \;\Rightarrow\; N = m(g + a)$
+                    </div>
+                    <p>
+                        ② <strong>승강기 밖 정지 관찰자 (관성 좌표계):</strong> 중력과 수직항력의 합력(알짜힘)이 사람을 가속시킵니다.
+                    </p>
+                    <div class="bg-white py-2.5 px-3 rounded-lg border border-slate-200 text-center font-semibold">
+                        $\Sigma F = N - mg = ma \;\Rightarrow\; N = m(g + a)$
+                    </div>
+                </div>
+
+                <!-- 3 Phase Summary & Equivalence Principle -->
+                <div class="bg-slate-50 p-4 rounded-xl border border-slate-200 flex flex-col justify-between gap-3">
+                    <div class="space-y-2.5">
+                        <h3 class="font-bold text-slate-900">운동 구간별 겉보기 무게 ($N$) 변화</h3>
+                        <ul class="space-y-2 text-sm">
+                            <li class="flex items-start gap-2 bg-red-50/80 border border-red-100 rounded-lg p-2.5">
+                                <span class="font-bold text-red-600 shrink-0">가속 상승 ($a &gt; 0$):</span>
+                                <span>관성력이 <strong>아래</strong>로 작용 $\rightarrow N = m(g + a) &gt; mg$ (몸이 <strong>무거워짐</strong>)</span>
+                            </li>
+                            <li class="flex items-start gap-2 bg-emerald-50/80 border border-emerald-100 rounded-lg p-2.5">
+                                <span class="font-bold text-emerald-700 shrink-0">등속 상승 ($a = 0$):</span>
+                                <span>관성력이 <strong>없음</strong> $\rightarrow N = mg$ (평상시와 <strong>같음</strong>)</span>
+                            </li>
+                            <li class="flex items-start gap-2 bg-blue-50/80 border border-blue-100 rounded-lg p-2.5">
+                                <span class="font-bold text-blue-700 shrink-0">감속 상승 ($a &lt; 0$):</span>
+                                <span>관성력이 <strong>위</strong>로 작용 $\rightarrow N = m(g + a) = m(g - |a|) &lt; mg$ (몸이 <strong>가벼워짐</strong>)</span>
+                            </li>
+                        </ul>
+                    </div>
+
+                    <div class="bg-indigo-50/90 border border-indigo-200/80 rounded-lg p-3 text-xs sm:text-sm text-indigo-950">
+                        <strong>등가원리 연결:</strong> 승강기 안의 관찰자는 가속도에 의한 관성력을 중력장의 변화와 구별할 수 없으며,
+                        마치 유효 중력가속도가 $g_{\text{eff}} = g + a$ 인 행성에 서 있는 것과 물리적으로 동일합니다.
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Student Reflection / Activity Sheet Conclusion -->
+        <section class="bg-white p-5 sm:p-6 rounded-2xl shadow-sm border border-slate-200/90 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <h2 class="text-lg sm:text-xl font-extrabold text-slate-900">활동지 정리하기</h2>
+                <div class="flex flex-wrap gap-2">
+                    <button
+                        type="button"
+                        onclick="toggleSampleAnswer()"
+                        class="px-3 py-1.5 text-xs font-bold rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 transition-colors cursor-pointer"
+                    >
+                        모범 답안 보기
+                    </button>
+                    <button
+                        type="button"
+                        onclick="copyReport()"
+                        class="px-3 py-1.5 text-xs font-bold rounded-lg bg-slate-800 hover:bg-slate-900 text-white transition-colors cursor-pointer"
+                    >
+                        활동 결과 복사
+                    </button>
+                </div>
+            </div>
+            <p class="text-sm font-medium text-slate-700">
+                승강기의 운동 상태에 따른 가속도와 몸무게의 변화는 어떤 관계가 있는지 서술해 보자.
+            </p>
+            <textarea
+                id="studentAnswer"
+                rows="3"
+                placeholder="시뮬레이션 결과(표와 그래프)를 바탕으로 가속도의 방향·크기와 체중계 눈금 사이의 관계를 자유롭게 정리해 보세요..."
+                class="w-full p-3.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 resize-y"
+            ></textarea>
+
+            <div id="sampleAnswerBox" class="hidden bg-amber-50/80 border border-amber-200 rounded-xl p-4 text-xs sm:text-sm text-slate-800 leading-relaxed space-y-1">
+                <p class="font-bold text-amber-900">예시 답안</p>
+                <p>
+                    승강기가 위로 가속 출발할 때($a &gt; 0$)는 아래 방향으로 관성력이 작용하여 체중계 눈금(겉보기 무게)이 평소보다 커지고,
+                    등속 운동할 때($a = 0$)는 관성력이 작용하지 않아 평소 몸무게와 같다.
+                    위로 올라가다가 감속하여 멈추기 직전($a &lt; 0$)에는 위 방향으로 관성력이 작용하여 체중계 눈금이 평소보다 작아진다.
+                    즉, 몸무게 변화량은 가속도의 크기와 방향에 비례하여 $N = m(g + a)$ 로 나타난다.
+                </p>
+            </div>
+        </section>
+
+        <!-- Subtle Footer -->
+        <footer class="text-center text-xs text-slate-500 pb-4">
+            승강기 등가원리 학습용 시뮬레이션 · 모든 계산은 마찰 및 공기저항을 무시한 이상적 모델($g = 9.8\,\mathrm{m/s^2}$) 기준입니다.
+        </footer>
+    </div>
+
+    <!-- Non-blocking Toast Message (Replaces alert) -->
+    <div
+        id="toastMsg"
+        role="status"
+        aria-live="polite"
+        class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 px-5 py-2.5 rounded-full bg-slate-900 text-white text-sm font-bold shadow-lg opacity-0 pointer-events-none translate-y-2"
+    >
+        알림 메시지
+    </div>
+
+    <script>
+        /* =====================================================================
+           1. DOM REFERENCES & CONFIGURATION
+        ===================================================================== */
+        const simCanvas = document.getElementById('simCanvas');
+        const simCtx = simCanvas.getContext('2d');
+        const graphCanvas = document.getElementById('graphCanvas');
+        const graphCtx = graphCanvas.getContext('2d');
+
+        const massInput = document.getElementById('massInput');
+        const massSlider = document.getElementById('massSlider');
+        const presetDesc = document.getElementById('presetDesc');
+        const customControls = document.getElementById('customControls');
+
+        const customASlider = document.getElementById('customASlider');
+        const customTAccelSlider = document.getElementById('customTAccelSlider');
+        const customTConstSlider = document.getElementById('customTConstSlider');
+
+        const toggleVectors = document.getElementById('toggleVectors');
+        const toggleValues = document.getElementById('toggleValues');
+        const toggleTipToTail = document.getElementById('toggleTipToTail');
+
+        const phaseBadge = document.getElementById('phaseBadge');
+        const playBtnText = document.getElementById('playBtnText');
+        const playIcon = document.getElementById('playIcon');
+        const playPauseBtn = document.getElementById('playPauseBtn');
+
+        // Logical Canvas Dimensions (CSS scales smoothly; DPR keeps lines razor-sharp)
+        const SIM_W = 440;
+        const SIM_H = 560;
+        const GRAPH_W = 620;
+        const GRAPH_H = 454;
+
+
+        /* =====================================================================
+           2. PHYSICS CONSTANTS & SIMULATION STATE
+        ===================================================================== */
+        const G = 9.8; // m/s^2
+
+        let currentPresetType = 'default';
+        let isRunning = false;
+        let isFinished = false;
+        let currentTime = 0;
+        let playbackSpeed = 1;
+        let animationId = null;
+        let lastTimestamp = 0;
+
+        // Current Motion Scenario Parameters
+        let V_MAX = 2.0;        // m/s
+        let A_MAX = 1.0;        // m/s^2
+        let T_ACCEL = 2.0;      // s
+        let T_CONST = 4.0;      // s
+        let T_DECEL = 2.0;      // s
+        let T_TOTAL = 8.0;      // s
+        let TOTAL_FLOORS = 5;   // Starting at 1F -> arriving at TOTAL_FLOORS
+        let FLOOR_HEIGHT = 3.0; // m per floor
+        let TOTAL_HEIGHT = 12.0;
+
+        // Graph Interaction State
+        let isHoveringGraph = false;
+        let isScrubbingGraph = false;
+        let hoverGraphX = 0;
+        let hoverGraphY = 0;
+        let toastTimer = null;
+
+        // Graph Plot Layout Metrics (shared between draw & hover mapping)
+        const G_PAD = { left: 56, right: 20, top: 56, bottom: 34 };
+        const G_GAP = 32;
+        const G_PLOT_W = GRAPH_W - G_PAD.left - G_PAD.right;
+        const G_PLOT_H = (GRAPH_H - G_PAD.top - G_PAD.bottom - G_GAP * 2) / 3;
+
+        /* =====================================================================
+           3. HELPER UTILITIES
+        ===================================================================== */
+        function showToast(message) {
+            const toast = document.getElementById('toastMsg');
+            toast.textContent = message;
+            toast.classList.remove('opacity-0', 'translate-y-2', 'pointer-events-none');
+            toast.classList.add('opacity-100', 'translate-y-0');
+            if (toastTimer) clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => {
+                toast.classList.add('opacity-0', 'translate-y-2', 'pointer-events-none');
+                toast.classList.remove('opacity-100', 'translate-y-0');
+            }, 2400);
+        }
+
+        function getMass() {
+            let m = parseFloat(massInput.value);
+            if (isNaN(m)) m = 60;
+            return Math.max(10, Math.min(200, m));
+        }
+
+        function drawRoundRect(ctx, x, y, w, h, r) {
+            const radius = Math.min(r, w / 2, h / 2);
+            ctx.beginPath();
+            ctx.moveTo(x + radius, y);
+            ctx.arcTo(x + w, y, x + w, y + h, radius);
+            ctx.arcTo(x + w, y + h, x, y + h, radius);
+            ctx.arcTo(x, y + h, x, y, radius);
+            ctx.arcTo(x, y, x + w, y, radius);
+            ctx.closePath();
+        }
+
+        function setupResponsiveCanvas(canvas, ctx, logicalW, logicalH) {
+            const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+            canvas.width = Math.round(logicalW * dpr);
+            canvas.height = Math.round(logicalH * dpr);
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        }
+
+        function typesetElement(el) {
+            try {
+                if (window.MathJax && typeof window.MathJax.typesetPromise === 'function') {
+                    window.MathJax.typesetPromise([el]).catch(() => {});
+                }
+            } catch (e) {
+                // Fail silently if MathJax is still loading
+            }
+        }
+
+        /* =====================================================================
+           4. PRESETS & SCENARIO CALCULATION
+        ===================================================================== */
+        function setPreset(type) {
+            currentPresetType = type;
+
+            const btnMap = {
+                default: 'presetDefault',
+                apt: 'presetApt',
+                b63: 'preset63',
+                custom: 'presetCustom'
+            };
+            Object.values(btnMap).forEach(id => document.getElementById(id).classList.remove('active-btn'));
+            document.getElementById(btnMap[type]).classList.add('active-btn');
+
+            customControls.classList.toggle('hidden', type !== 'custom');
+
+            let descHtml = '';
+
+            if (type === 'default') {
+                // 1층 -> 5층 (층고 3.0m, 총 12.0m)
+                V_MAX = 2.0;
+                A_MAX = 1.0;
+                T_ACCEL = 2.0;
+                T_CONST = 4.0;
+                T_DECEL = 2.0;
+                FLOOR_HEIGHT = 3.0;
+                TOTAL_FLOORS = 5;
+                descHtml = `<strong>[기본 설정 · 1층 → 5층]</strong> 최대 속도 $v = 2.0\\,\\mathrm{m/s}$, 가속도 크기 $|a| = 1.0\\,\\mathrm{m/s^2}$, 총 운행 시간 $8.0\\,\\mathrm{s}$ (이동 거리 $12.0\\,\\mathrm{m}$).<br>가속 상승($0\\sim2\\,\\mathrm{s}$), 등속 상승($2\\sim6\\,\\mathrm{s}$), 감속 상승($6\\sim8\\,\\mathrm{s}$) 세 구간의 벡터 크기와 체중계 눈금 변화를 한눈에 비교하기 좋은 기본 모델입니다.`;
+            } else if (type === 'apt') {
+                // 1층 -> 20층 (19개 층간 × 3.0m = 57.0m)
+                // 가속 거리 3m + 등속 거리 51m (17s) + 감속 거리 3m = 57m
+                V_MAX = 3.0;
+                A_MAX = 1.5;
+                T_ACCEL = 2.0;
+                T_CONST = 17.0;
+                T_DECEL = 2.0;
+                FLOOR_HEIGHT = 3.0;
+                TOTAL_FLOORS = 20;
+                descHtml = `<strong>[Step 2 · 20층 아파트 승강기 (1층 → 20층)]</strong> 최대 속도 $v = 3.0\\,\\mathrm{m/s}$, 가속도 크기 $|a| = 1.5\\,\\mathrm{m/s^2}$, 총 높이 $57.0\\,\\mathrm{m}$ (운행 시간 $21.0\\,\\mathrm{s}$).<br>일반 아파트 엘리베이터는 탑승자가 불편함이나 울렁거림을 느끼지 않도록 <strong>가속 구간을 $2$초 이하</strong>가 되도록 설계합니다. 따라서 가속·감속 시간은 짧고, 대부분의 구간(약 $17$초)을 등속으로 이동합니다.`;
+            } else if (type === 'b63') {
+                // 1층 -> 63층 (62개 층간 × 4.0m = 248.0m)
+                // 가속 거리 13.5m (3s) + 등속 거리 221m (24.5556s) + 감속 거리 13.5m (3s) = 248m
+                V_MAX = 9.0;
+                A_MAX = 3.0;
+                T_ACCEL = 3.0;
+                T_CONST = 221.0 / 9.0;
+                T_DECEL = 3.0;
+                FLOOR_HEIGHT = 4.0;
+                TOTAL_FLOORS = 63;
+                descHtml = `<strong>[Step 2 · 63빌딩 초고속 승강기 (1층 → 63층)]</strong> 최대 속도 $v = 9.0\\,\\mathrm{m/s}$, 가속도 크기 $|a| = 3.0\\,\\mathrm{m/s^2}$, 총 높이 $248.0\\,\\mathrm{m}$ (운행 시간 약 $30.6\\,\\mathrm{s}$).<br>초고속 승강기는 목표 층에 빠르게 도달하기 위해 큰 가속도로 출발하지만, 강한 압박감과 어지럼증을 방지하기 위해 <strong>가속 구간을 $3$초 이하</strong>가 되도록 인체공학적으로 설계합니다.`;
+            } else {
+                applyCustomParams();
+                return;
+            }
+
+            T_TOTAL = T_ACCEL + T_CONST + T_DECEL;
+            TOTAL_HEIGHT = FLOOR_HEIGHT * (TOTAL_FLOORS - 1);
+
+            presetDesc.innerHTML = descHtml;
+            typesetElement(presetDesc);
+
+            resetSimulation();
+        }
+
+        function applyCustomParams() {
+            const a = parseFloat(customASlider.value);
+            const tAcc = parseFloat(customTAccelSlider.value);
+            const tConst = parseFloat(customTConstSlider.value);
+
+            document.getElementById('customAVal').textContent = `${a.toFixed(1)} m/s²`;
+            document.getElementById('customTAccelVal').textContent = `${tAcc.toFixed(1)} s`;
+            document.getElementById('customTConstVal').textContent = `${tConst.toFixed(1)} s`;
+
+            A_MAX = a;
+            T_ACCEL = tAcc;
+            T_DECEL = tAcc;
+            T_CONST = tConst;
+            V_MAX = A_MAX * T_ACCEL;
+            T_TOTAL = T_ACCEL + T_CONST + T_DECEL;
+
+            const dist = V_MAX * (T_ACCEL + T_CONST); // 0.5*a*t^2 * 2 + v*t_c = v*(t+t_c)
+            TOTAL_FLOORS = Math.max(2, Math.round(dist / 3.0) + 1);
+            FLOOR_HEIGHT = dist / (TOTAL_FLOORS - 1);
+            TOTAL_HEIGHT = dist;
+
+            presetDesc.innerHTML = `<strong>[직접 설정 · 1층 → ${TOTAL_FLOORS}층]</strong> 최대 속도 $v = ${V_MAX.toFixed(1)}\\,\\mathrm{m/s}$, 가속도 크기 $|a| = ${A_MAX.toFixed(1)}\\,\\mathrm{m/s^2}$, 총 이동 거리 $${dist.toFixed(1)}\\,\\mathrm{m}$ (운행 시간 $${T_TOTAL.toFixed(1)}\\,\\mathrm{s}$).<br>슬라이더로 가속도 크기와 시간을 직접 조절하며 벡터 화살표와 겉보기 무게 변화를 탐구해 보세요.`;
+            typesetElement(presetDesc);
+
+            resetSimulation();
+        }
+
+        function setSpeed(mult) {
+            playbackSpeed = mult;
+            [1, 2, 4].forEach(s => {
+                document.getElementById(`speed${s}`).classList.toggle('active-speed', s === mult);
+            });
+        }
+
+        /* =====================================================================
+           5. KINEMATICS ENGINE
+        ===================================================================== */
+        function getPhysicsState(t) {
+            const t1 = T_ACCEL;
+            const t2 = T_ACCEL + T_CONST;
+            const t3 = T_TOTAL;
+
+            if (t <= 0) {
+                return { a: 0, v: 0, y: 0, phase: 'ready' };
+            }
+            if (t < t1) {
+                return {
+                    a: A_MAX,
+                    v: A_MAX * t,
+                    y: 0.5 * A_MAX * t * t,
+                    phase: 'up'
+                };
+            }
+            if (t < t2) {
+                const y1 = 0.5 * A_MAX * t1 * t1;
+                return {
+                    a: 0,
+                    v: V_MAX,
+                    y: y1 + V_MAX * (t - t1),
+                    phase: 'const'
+                };
+            }
+            if (t < t3) {
+                const dt = t - t2;
+                const y1 = 0.5 * A_MAX * t1 * t1;
+                const y2 = y1 + V_MAX * T_CONST;
+                return {
+                    a: -A_MAX,
+                    v: Math.max(0, V_MAX - A_MAX * dt),
+                    y: y2 + V_MAX * dt - 0.5 * A_MAX * dt * dt,
+                    phase: 'down'
+                };
+            }
+            return {
+                a: 0,
+                v: 0,
+                y: TOTAL_HEIGHT,
+                phase: 'stopped'
+            };
+        }
+
+        function getCurrentFloor(y) {
+            const floor = Math.floor((y + 0.02) / FLOOR_HEIGHT) + 1;
+            return Math.min(TOTAL_FLOORS, Math.max(1, floor));
+        }
+
+        /* =====================================================================
+           6. SIMULATION CANVAS RENDERING
+        ===================================================================== */
+        function drawSimulation() {
+            const ctx = simCtx;
+            const cw = SIM_W;
+            const ch = SIM_H;
+            const cx = cw / 2;
+
+            ctx.clearRect(0, 0, cw, ch);
+
+            const m = getMass();
+            const state = getPhysicsState(currentTime);
+            const Fg = m * G;
+            const F_inert = -m * state.a; // Up is positive: if a>0, F_inert < 0 (down)
+            const N = m * (G + state.a);
+
+            // Cabin fixed geometry
+            const cabinW = 204;
+            const cabinH = 266;
+            const cabinFloorY = 414;
+            const cabinTopY = cabinFloorY - cabinH; // 148
+            const cabinLeft = cx - cabinW / 2;
+            const cabinRight = cx + cabinW / 2;
+
+            // Choose visually crisp floor spacing (px per meter)
+            const pxPerFloor = currentPresetType === 'b63' ? 190 : 168;
+            const pxPerMeter = pxPerFloor / FLOOR_HEIGHT;
+
+            // 1) Draw Parallax Background (Shaft / Apartment Corridor / 63 Building Skyline)
+            if (currentPresetType === 'apt') {
+                drawApartmentBackground(ctx, cw, ch, cx, cabinFloorY, state, pxPerMeter, pxPerFloor);
+            } else if (currentPresetType === 'b63') {
+                draw63BuildingBackground(ctx, cw, ch, cx, cabinFloorY, state, pxPerMeter, pxPerFloor);
+            } else {
+                drawDefaultShaftBackground(ctx, cw, ch, cx, cabinFloorY, state, pxPerMeter, pxPerFloor);
+            }
+
+            // 2) Draw Hoist Cables & Guide Rails (moving with true velocity)
+            drawShaftHardware(ctx, cw, ch, cx, cabinLeft, cabinRight, cabinTopY, state, pxPerMeter);
+
+            // High-speed translucent wind/motion streaks inside 63 building shaft
+            if (state.v > 4.5) {
+                const intensity = Math.min(1, (state.v - 4.5) / 4.5);
+                ctx.save();
+                ctx.strokeStyle = `rgba(255, 255, 255, ${0.32 * intensity})`;
+                ctx.lineWidth = 2;
+                const streakSpacing = 74;
+                const streakScroll = (state.y * pxPerMeter * 1.45) % streakSpacing;
+                const xs = [34, 72, cw - 72, cw - 34];
+                xs.forEach((sx, idx) => {
+                    for (let sy = -streakSpacing; sy < ch + streakSpacing; sy += streakSpacing) {
+                        const yy = sy + ((streakScroll + idx * 29) % streakSpacing);
+                        ctx.beginPath();
+                        ctx.moveTo(sx, yy);
+                        ctx.lineTo(sx, yy + 30 + intensity * 26);
+                        ctx.stroke();
+                    }
+                });
+                ctx.restore();
+            }
+
+            // 3) Draw Modern Elevator Cabin (Glass back lets background scroll visibly inside!)
+            drawElevatorCabin(ctx, cx, cabinLeft, cabinTopY, cabinW, cabinH, cabinFloorY, state);
+
+            // 4) Draw Digital Bathroom Scale (Feet plant right onto scaleTopY)
+            const scaleW = 78;
+            const scaleH = 12;
+            const scaleTopY = cabinFloorY - scaleH;
+            drawScale(ctx, cx, scaleTopY, scaleW, scaleH, N);
+
+            // 5) Draw Stylized High-School Student Standing on Scale
+            const comY = drawStudent(ctx, cx, scaleTopY, state.a);
+
+            // 6) Draw Real-Time Proportional Force Vectors
+            if (toggleVectors.checked) {
+                drawForceVectors(ctx, cx, comY, scaleTopY, m, state, Fg, F_inert, N);
+            }
+
+            // 7) Draw Top-Left Prominent Scale Reading & Floor Overlay HUD
+            drawOverlayHUD(ctx, m, N, state);
+
+            // 8) Draw Tiny Progress Bar at Bottom of Canvas
+            const progress = Math.min(1, Math.max(0, currentTime / T_TOTAL));
+            ctx.fillStyle = 'rgba(15, 23, 42, 0.25)';
+            ctx.fillRect(0, ch - 5, cw, 5);
+            const barGrad = ctx.createLinearGradient(0, 0, cw, 0);
+            barGrad.addColorStop(0, '#ef4444');
+            barGrad.addColorStop(0.5, '#10b981');
+            barGrad.addColorStop(1, '#3b82f6');
+            ctx.fillStyle = barGrad;
+            ctx.fillRect(0, ch - 5, cw * progress, 5);
+        }
+
+        function drawDefaultShaftBackground(ctx, cw, ch, cx, cabinFloorY, state, pxPerMeter, pxPerFloor) {
+            const bg = ctx.createLinearGradient(0, 0, 0, ch);
+            bg.addColorStop(0, '#dbeafe');
+            bg.addColorStop(0.55, '#e2e8f0');
+            bg.addColorStop(1, '#cbd5e1');
+            ctx.fillStyle = bg;
+            ctx.fillRect(0, 0, cw, ch);
+
+            // Subtle architectural vertical grid
+            ctx.strokeStyle = 'rgba(148, 163, 184, 0.22)';
+            ctx.lineWidth = 1;
+            for (let gx = 40; gx < cw; gx += 40) {
+                ctx.beginPath();
+                ctx.moveTo(gx, 0);
+                ctx.lineTo(gx, ch);
+                ctx.stroke();
+            }
+
+            // Exact Floor Slab Markers
+            for (let f = 1; f <= TOTAL_FLOORS; f++) {
+                const floorY = cabinFloorY + (state.y - (f - 1) * FLOOR_HEIGHT) * pxPerMeter;
+                if (floorY < -pxPerFloor || floorY > ch + pxPerFloor) continue;
+
+                // Floor concrete band
+                ctx.fillStyle = '#94a3b8';
+                ctx.fillRect(0, floorY, cw, 8);
+                ctx.fillStyle = '#f8fafc';
+                ctx.fillRect(0, floorY + 8, cw, 2);
+
+                // Side floor sign plate
+                drawRoundRect(ctx, cw - 66, floorY - 38, 48, 28, 6);
+                ctx.fillStyle = '#334155';
+                ctx.fill();
+                ctx.fillStyle = '#f8fafc';
+                ctx.font = 'bold 14px Inter, sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillText(`${f}F`, cw - 42, floorY - 19);
+
+                // Subtle height marker on left wall
+                ctx.fillStyle = '#64748b';
+                ctx.font = '600 11px Inter, sans-serif';
+                ctx.textAlign = 'left';
+                ctx.fillText(`${((f - 1) * FLOOR_HEIGHT).toFixed(0)} m`, 14, floorY - 6);
+            }
+        }
+
+        function drawApartmentBackground(ctx, cw, ch, cx, cabinFloorY, state, pxPerMeter, pxPerFloor) {
+            // Warm residential corridor wallpaper gradient
+            const bg = ctx.createLinearGradient(0, 0, 0, ch);
+            bg.addColorStop(0, '#fff7ed');
+            bg.addColorStop(0.5, '#ffedd5');
+            bg.addColorStop(1, '#fed7aa');
+            ctx.fillStyle = bg;
+            ctx.fillRect(0, 0, cw, ch);
+
+            for (let f = 1; f <= TOTAL_FLOORS; f++) {
+                const floorY = cabinFloorY + (state.y - (f - 1) * FLOOR_HEIGHT) * pxPerMeter;
+                if (floorY < -pxPerFloor || floorY > ch + pxPerFloor) continue;
+
+                // Ceiling soft lighting band for this floor
+                const ceilY = floorY - pxPerFloor;
+                const glow = ctx.createRadialGradient(cx - 150, ceilY + 26, 4, cx - 150, ceilY + 46, 80);
+                glow.addColorStop(0, 'rgba(255, 251, 235, 0.85)');
+                glow.addColorStop(1, 'rgba(255, 237, 213, 0)');
+                ctx.fillStyle = glow;
+                ctx.fillRect(0, ceilY, 120, pxPerFloor);
+
+                // Hallway floor slab & wood skirting
+                ctx.fillStyle = '#d6d3d1';
+                ctx.fillRect(0, floorY, cw, 14);
+                ctx.fillStyle = '#a8a29e';
+                ctx.fillRect(0, floorY + 12, cw, 3);
+                ctx.fillStyle = '#b45309';
+                ctx.fillRect(0, floorY - 6, cw, 6);
+
+                // Left & Right Apartment Entrance Doors
+                const doorH = 114;
+                const doorW = 54;
+                const doorY = floorY - doorH - 6;
+
+                [22, cw - 22 - doorW].forEach((dx, sideIdx) => {
+                    // Door frame
+                    ctx.fillStyle = '#92400e';
+                    ctx.fillRect(dx - 3, doorY - 3, doorW + 6, doorH + 3);
+                    // Wood panel
+                    const dg = ctx.createLinearGradient(dx, doorY, dx + doorW, doorY);
+                    dg.addColorStop(0, '#c2783e');
+                    dg.addColorStop(0.5, '#d49054');
+                    dg.addColorStop(1, '#a9622e');
+                    ctx.fillStyle = dg;
+                    ctx.fillRect(dx, doorY, doorW, doorH);
+                    // Inset decorative panel
+                    ctx.strokeStyle = 'rgba(120, 53, 15, 0.45)';
+                    ctx.lineWidth = 1.5;
+                    ctx.strokeRect(dx + 8, doorY + 14, doorW - 16, 40);
+                    ctx.strokeRect(dx + 8, doorY + 64, doorW - 16, 36);
+                    // Digital doorlock & handle
+                    ctx.fillStyle = '#1e293b';
+                    const hx = sideIdx === 0 ? dx + doorW - 13 : dx + 7;
+                    ctx.fillRect(hx, doorY + 56, 6, 16);
+                    ctx.fillStyle = '#fbbf24';
+                    ctx.fillRect(hx + 1, doorY + 58, 4, 4);
+                    // Apartment unit number plate (e.g., 101호, 2001호)
+                    drawRoundRect(ctx, dx + 10, doorY - 22, doorW - 20, 15, 3);
+                    ctx.fillStyle = '#fef3c7';
+                    ctx.fill();
+                    ctx.strokeStyle = '#b45309';
+                    ctx.lineWidth = 1;
+                    ctx.stroke();
+                    ctx.fillStyle = '#78350f';
+                    ctx.font = 'bold 9px Inter, sans-serif';
+                    ctx.textAlign = 'center';
+                    ctx.fillText(`${f}0${sideIdx + 1}`, dx + doorW / 2, doorY - 11);
+                });
+
+                // Subtle Floor Indicator on Corridor Wall
+                drawRoundRect(ctx, cw - 102, floorY - 82, 22, 22, 4);
+                ctx.fillStyle = '#78350f';
+                ctx.fill();
+                ctx.fillStyle = '#fef3c7';
+                ctx.font = 'bold 10px Inter, sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillText(`${f}`, cw - 91, floorY - 68);
+            }
+        }
+
+        function draw63BuildingBackground(ctx, cw, ch, cx, cabinFloorY, state, pxPerMeter, pxPerFloor) {
+            const altRatio = Math.min(1, state.y / TOTAL_HEIGHT);
+
+            // Sky gradient subtly deepens as elevator climbs toward 63rd floor
+            const sky = ctx.createLinearGradient(0, 0, 0, ch);
+            sky.addColorStop(0, altRatio > 0.5 ? '#0284c7' : '#0ea5e9');
+            sky.addColorStop(0.55, '#7dd3fc');
+            sky.addColorStop(1, '#e0f2fe');
+            ctx.fillStyle = sky;
+            ctx.fillRect(0, 0, cw, ch);
+
+            // Soft Sun Glow (upper right)
+            const sun = ctx.createRadialGradient(cw - 65, 95, 8, cw - 65, 95, 110);
+            sun.addColorStop(0, 'rgba(254, 249, 195, 0.9)');
+            sun.addColorStop(0.4, 'rgba(254, 240, 138, 0.35)');
+            sun.addColorStop(1, 'rgba(254, 240, 138, 0)');
+            ctx.fillStyle = sun;
+            ctx.fillRect(cw - 190, 0, 190, 220);
+
+            // Parallax Distant Clouds (moving slower than tower frame)
+            const cloudOffset = state.y * 2.6;
+            const clouds = [
+                { x: 60, y: 120, s: 1.0 },
+                { x: 350, y: 210, s: 0.85 },
+                { x: 140, y: 360, s: 1.15 },
+                { x: 390, y: 490, s: 0.7 },
+                { x: 75, y: 610, s: 0.9 },
+                { x: 300, y: 760, s: 1.1 }
+            ];
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.78)';
+            clouds.forEach(c => {
+                const cy = ((c.y + cloudOffset) % 820) - 100;
+                ctx.beginPath();
+                ctx.arc(c.x, cy, 22 * c.s, 0, Math.PI * 2);
+                ctx.arc(c.x + 20 * c.s, cy - 8 * c.s, 18 * c.s, 0, Math.PI * 2);
+                ctx.arc(c.x + 38 * c.s, cy + 2 * c.s, 16 * c.s, 0, Math.PI * 2);
+                ctx.fill();
+            });
+
+            // Distant Seoul Skyline & Han River (Recedes naturally below as altitude increases)
+            const groundY = cabinFloorY + 25 + state.y * 2.2;
+            if (groundY < ch + 220) {
+                // Han River ribbon
+                ctx.fillStyle = 'rgba(56, 189, 248, 0.55)';
+                ctx.fillRect(0, groundY - 8, cw, 160);
+                // River shimmer lines
+                ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
+                ctx.lineWidth = 2;
+                for (let ry = groundY + 12; ry < ch; ry += 18) {
+                    ctx.beginPath();
+                    ctx.moveTo(20, ry);
+                    ctx.lineTo(110, ry);
+                    ctx.moveTo(cw - 120, ry + 5);
+                    ctx.lineTo(cw - 25, ry + 5);
+                    ctx.stroke();
+                }
+
+                // Distant city skyscrapers silhouette
+                const buildings = [
+                    { x: 6, w: 34, h: 120, c: '#64748b' },
+                    { x: 36, w: 40, h: 165, c: '#475569' },
+                    { x: 74, w: 28, h: 95, c: '#64748b' },
+                    { x: 326, w: 32, h: 145, c: '#475569' },
+                    { x: 356, w: 42, h: 190, c: '#334155' },
+                    { x: 396, w: 38, h: 112, c: '#64748b' }
+                ];
+                buildings.forEach(b => {
+                    ctx.fillStyle = b.c;
+                    ctx.fillRect(b.x, groundY - b.h, b.w, b.h + 10);
+                    // Tiny lit windows
+                    ctx.fillStyle = 'rgba(254, 243, 199, 0.45)';
+                    for (let wy = groundY - b.h + 10; wy < groundY - 12; wy += 12) {
+                        for (let wx = b.x + 6; wx < b.x + b.w - 6; wx += 9) {
+                            ctx.fillRect(wx, wy, 4, 6);
+                        }
+                    }
+                });
+            }
+
+            // Golden Glass Exterior Tower Mullions & Cross Beams (Fast Parallax!)
+            ctx.strokeStyle = 'rgba(217, 119, 6, 0.45)';
+            ctx.lineWidth = 4;
+            [68, cw - 68].forEach(mx => {
+                ctx.beginPath();
+                ctx.moveTo(mx, 0);
+                ctx.lineTo(mx, ch);
+                ctx.stroke();
+            });
+
+            // Thin glass panel vertical reflections
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
+            ctx.lineWidth = 2;
+            [32, cw - 32].forEach(mx => {
+                ctx.beginPath();
+                ctx.moveTo(mx, 0);
+                ctx.lineTo(mx, ch);
+                ctx.stroke();
+            });
+
+            for (let f = 1; f <= TOTAL_FLOORS; f++) {
+                const floorY = cabinFloorY + (state.y - (f - 1) * FLOOR_HEIGHT) * pxPerMeter;
+                if (floorY < -pxPerFloor || floorY > ch + pxPerFloor) continue;
+
+                // Golden exterior horizontal spandrel beam
+                ctx.fillStyle = 'rgba(180, 83, 9, 0.28)';
+                ctx.fillRect(0, floorY, cw, 10);
+                ctx.fillStyle = 'rgba(254, 243, 199, 0.65)';
+                ctx.fillRect(0, floorY, cw, 2);
+
+                // Floor sign tag every floor, highlighted every 10F & 63F
+                const isMajor = (f === 1 || f === 63 || f % 10 === 0);
+                drawRoundRect(ctx, cw - 58, floorY - 30, 46, 23, 5);
+                ctx.fillStyle = isMajor ? 'rgba(180, 83, 9, 0.9)' : 'rgba(15, 23, 42, 0.55)';
+                ctx.fill();
+                ctx.fillStyle = '#ffffff';
+                ctx.font = `bold ${isMajor ? 12 : 11}px Inter, sans-serif`;
+                ctx.textAlign = 'center';
+                ctx.fillText(`${f}F`, cw - 35, floorY - 14);
+            }
+        }
+
+        function drawShaftHardware(ctx, cw, ch, cx, cabinLeft, cabinRight, cabinTopY, state, pxPerMeter) {
+            // Overhead Hoist Cables
+            ctx.strokeStyle = '#334155';
+            ctx.lineWidth = 2.5;
+            [-14, 0, 14].forEach(offset => {
+                ctx.beginPath();
+                ctx.moveTo(cx + offset, 0);
+                ctx.lineTo(cx + offset, cabinTopY);
+                ctx.stroke();
+            });
+
+            // Vertical Steel Guide Rails flanking cabin
+            [cabinLeft - 14, cabinRight + 10].forEach(rx => {
+                ctx.fillStyle = '#64748b';
+                ctx.fillRect(rx, 0, 4, ch);
+                ctx.fillStyle = '#cbd5e1';
+                ctx.fillRect(rx + 1, 0, 1.5, ch);
+            });
+
+            // Scrolling Rail Brackets
+            const bracketStep = 70;
+            const offset = (state.y * pxPerMeter) % bracketStep;
+            ctx.fillStyle = '#475569';
+            for (let y = -bracketStep; y < ch + bracketStep; y += bracketStep) {
+                const by = y + offset;
+                ctx.fillRect(cabinLeft - 19, by, 12, 6);
+                ctx.fillRect(cabinRight + 7, by, 12, 6);
+            }
+        }
+
+        function drawElevatorCabin(ctx, cx, left, top, w, h, floorY, state) {
+            // Cabin Outer Shadow
+            ctx.save();
+            ctx.shadowColor = 'rgba(15, 23, 42, 0.28)';
+            ctx.shadowBlur = 18;
+            ctx.shadowOffsetY = 6;
+
+            // Roof Mount Block
+            drawRoundRect(ctx, cx - 34, top - 14, 68, 16, 4);
+            ctx.fillStyle = '#475569';
+            ctx.fill();
+            ctx.restore();
+
+            // Semi-transparent Back Wall (so Apartment/63 Building clearly scroll behind!)
+            const glassGrad = ctx.createLinearGradient(left, top, left + w, floorY);
+            if (currentPresetType === 'b63') {
+                glassGrad.addColorStop(0, 'rgba(255, 255, 255, 0.45)');
+                glassGrad.addColorStop(0.5, 'rgba(224, 242, 254, 0.30)');
+                glassGrad.addColorStop(1, 'rgba(255, 255, 255, 0.50)');
+            } else {
+                glassGrad.addColorStop(0, 'rgba(248, 250, 252, 0.80)');
+                glassGrad.addColorStop(0.5, 'rgba(241, 245, 249, 0.72)');
+                glassGrad.addColorStop(1, 'rgba(226, 232, 240, 0.86)');
+            }
+            ctx.fillStyle = glassGrad;
+            ctx.fillRect(left, top, w, h);
+
+            // Ceiling Recessed Twin LED Lights + Soft Light Cones (Inspired by PDF photo!)
+            ctx.fillStyle = '#e2e8f0';
+            ctx.fillRect(left, top, w, 18);
+            [cx - 46, cx + 46].forEach(lx => {
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(lx - 18, top + 6, 36, 7);
+                const beam = ctx.createLinearGradient(lx, top + 13, lx, floorY - 30);
+                beam.addColorStop(0, 'rgba(255, 255, 255, 0.48)');
+                beam.addColorStop(1, 'rgba(255, 255, 255, 0)');
+                ctx.fillStyle = beam;
+                ctx.beginPath();
+                ctx.moveTo(lx - 18, top + 13);
+                ctx.lineTo(lx + 18, top + 13);
+                ctx.lineTo(lx + 52, floorY - 25);
+                ctx.lineTo(lx - 52, floorY - 25);
+                ctx.closePath();
+                ctx.fill();
+            });
+
+            // Horizontal Stainless Steel Handrail
+            const railY = floorY - 78;
+            ctx.fillStyle = '#94a3b8';
+            ctx.fillRect(left + 12, railY, w - 24, 6);
+            ctx.fillStyle = '#f8fafc';
+            ctx.fillRect(left + 12, railY + 1, w - 24, 2);
+
+            // Cabin Side Wall Thickness / Metallic Frame
+            const frameGrad = ctx.createLinearGradient(left, 0, left + w, 0);
+            frameGrad.addColorStop(0, '#475569');
+            frameGrad.addColorStop(0.5, '#64748b');
+            frameGrad.addColorStop(1, '#334155');
+            ctx.strokeStyle = frameGrad;
+            ctx.lineWidth = 7;
+            ctx.strokeRect(left, top, w, h);
+
+            // Solid Cabin Floor Platform
+            ctx.fillStyle = '#334155';
+            ctx.fillRect(left - 4, floorY, w + 8, 12);
+            ctx.fillStyle = '#94a3b8';
+            ctx.fillRect(left - 2, floorY, w + 4, 3);
+
+            // Digital Floor & Direction Indicator Box Above Cabin (Inspired by PDF photo!)
+            const dispW = 68;
+            const dispH = 26;
+            const dispX = cx - dispW / 2;
+            const dispY = top - 44;
+            drawRoundRect(ctx, dispX, dispY, dispW, dispH, 6);
+            ctx.fillStyle = '#0f172a';
+            ctx.fill();
+            ctx.strokeStyle = '#64748b';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+
+            const curFloor = getCurrentFloor(state.y);
+            const floorStr = String(curFloor).padStart(2, '0');
+            ctx.font = 'bold 14px Inter, sans-serif';
+            ctx.textAlign = 'center';
+            if (state.phase === 'up') {
+                ctx.fillStyle = '#f87171';
+                ctx.fillText(`▲ ${floorStr}`, cx, dispY + 18);
+            } else if (state.phase === 'const') {
+                ctx.fillStyle = '#4ade80';
+                ctx.fillText(`▲ ${floorStr}`, cx, dispY + 18);
+            } else if (state.phase === 'down') {
+                ctx.fillStyle = '#60a5fa';
+                ctx.fillText(`▲ ${floorStr}`, cx, dispY + 18);
+            } else {
+                ctx.fillStyle = '#fbbf24';
+                ctx.fillText(`● ${floorStr}`, cx, dispY + 18);
+            }
+
+            // Tiny On-Wall Accelerometer Bar Gauge (right cabin edge)
+            const gw = 10;
+            const gh = 68;
+            const gx = left + w - 20;
+            const gy = top + 58;
+            drawRoundRect(ctx, gx, gy, gw, gh, 4);
+            ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
+            ctx.fill();
+            const midY = gy + gh / 2;
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.4)';
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(gx, midY);
+            ctx.lineTo(gx + gw, midY);
+            ctx.stroke();
+
+            const maxGaugeA = Math.max(3.0, A_MAX);
+            const barH = (state.a / maxGaugeA) * (gh / 2 - 4);
+            if (Math.abs(barH) > 1) {
+                ctx.fillStyle = state.a > 0 ? '#f87171' : '#60a5fa';
+                ctx.fillRect(gx + 2, state.a > 0 ? midY - barH : midY, gw - 4, Math.abs(barH));
+            }
+            ctx.fillStyle = '#1e293b';
+            ctx.font = 'bold 9px Inter, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText('a', gx + gw / 2, gy - 4);
+        }
+
+        function drawScale(ctx, cx, topY, w, h, N) {
+            // Subtle shadow under scale
+            ctx.fillStyle = 'rgba(15, 23, 42, 0.2)';
+            ctx.fillRect(cx - w / 2 + 2, topY + h - 2, w - 4, 3);
+
+            // Scale metallic glass body
+            const sg = ctx.createLinearGradient(cx - w / 2, topY, cx + w / 2, topY + h);
+            sg.addColorStop(0, '#cbd5e1');
+            sg.addColorStop(0.5, '#f8fafc');
+            sg.addColorStop(1, '#94a3b8');
+            drawRoundRect(ctx, cx - w / 2, topY, w, h, 4);
+            ctx.fillStyle = sg;
+            ctx.fill();
+            ctx.strokeStyle = '#475569';
+            ctx.lineWidth = 1.6;
+            ctx.stroke();
+
+            // Tiny front LED bezel accent
+            const ratio = Math.min(1, N / (getMass() * (G + 3.0)));
+            ctx.fillStyle = '#0f172a';
+            ctx.fillRect(cx - 14, topY + 3, 28, 5);
+            ctx.fillStyle = '#38bdf8';
+            ctx.fillRect(cx - 12, topY + 4, 24 * Math.max(0.25, ratio), 3);
+        }
+
+        function drawStudent(ctx, px, footY, accel) {
+            // Very subtle knee/torso compression feel (±2.5px max) while feet NEVER lift off the scale!
+            const feelShift = Math.max(-2.5, Math.min(2.5, accel * 0.65));
+
+            // Contact shadow on top of scale
+            ctx.fillStyle = 'rgba(15, 23, 42, 0.22)';
+            ctx.beginPath();
+            ctx.ellipse(px, footY + 0.5, 21, 3.2, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Key joint vertical positions (Feet planted cleanly at footY!)
+            const shoeH = 8;
+            const ankleY = footY - shoeH;
+            const hipY = footY - 62 + feelShift;
+            const shoulderY = hipY - 46 + feelShift * 0.25;
+            const neckTopY = shoulderY - 7;
+            const headY = neckTopY - 15;
+
+            // --- White Sneakers (Planted exactly at footY) ---
+            [-11, 11].forEach((ox, idx) => {
+                ctx.fillStyle = '#f8fafc';
+                ctx.strokeStyle = '#475569';
+                ctx.lineWidth = 1.6;
+                drawRoundRect(ctx, px + ox - 8 + (idx === 0 ? -2 : 2), ankleY, 18, shoeH, 3);
+                ctx.fill();
+                ctx.stroke();
+                // Sole line
+                ctx.fillStyle = '#cbd5e1';
+                ctx.fillRect(px + ox - 7 + (idx === 0 ? -2 : 2), footY - 2.5, 16, 2);
+            });
+
+            // --- Denim Jeans (Legs) ---
+            const legGrad = ctx.createLinearGradient(px - 18, hipY, px + 18, ankleY);
+            legGrad.addColorStop(0, '#1d4ed8');
+            legGrad.addColorStop(0.5, '#2563eb');
+            legGrad.addColorStop(1, '#1e40af');
+            ctx.fillStyle = legGrad;
+            // Left leg
+            ctx.beginPath();
+            ctx.moveTo(px - 16, hipY);
+            ctx.lineTo(px - 1, hipY);
+            ctx.lineTo(px - 4, ankleY + 1);
+            ctx.lineTo(px - 17, ankleY + 1);
+            ctx.closePath();
+            ctx.fill();
+            // Right leg
+            ctx.beginPath();
+            ctx.moveTo(px + 1, hipY);
+            ctx.lineTo(px + 16, hipY);
+            ctx.lineTo(px + 17, ankleY + 1);
+            ctx.lineTo(px + 4, ankleY + 1);
+            ctx.closePath();
+            ctx.fill();
+            // Subtle center seam
+            ctx.strokeStyle = '#1e3a8a';
+            ctx.lineWidth = 1.4;
+            ctx.beginPath();
+            ctx.moveTo(px, hipY + 4);
+            ctx.lineTo(px, hipY + 18);
+            ctx.stroke();
+
+            // --- Arms (Relaxed posture, light blue shirt sleeves inspired by PDF) ---
+            ctx.lineCap = 'round';
+            ctx.strokeStyle = '#60a5fa';
+            ctx.lineWidth = 10;
+            ctx.beginPath();
+            ctx.moveTo(px - 18, shoulderY + 6);
+            ctx.quadraticCurveTo(px - 26, shoulderY + 26, px - 22, hipY + 6);
+            ctx.moveTo(px + 18, shoulderY + 6);
+            ctx.quadraticCurveTo(px + 26, shoulderY + 26, px + 22, hipY + 6);
+            ctx.stroke();
+            // Hands
+            ctx.fillStyle = '#fed7aa';
+            ctx.strokeStyle = '#d97706';
+            ctx.lineWidth = 1;
+            [px - 22, px + 22].forEach(hx => {
+                ctx.beginPath();
+                ctx.arc(hx, hipY + 10, 4.2, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.stroke();
+            });
+
+            // --- Torso (Light Blue Collared Shirt, inspired by PDF student) ---
+            const shirtGrad = ctx.createLinearGradient(px - 20, shoulderY, px + 20, hipY);
+            shirtGrad.addColorStop(0, '#93c5fd');
+            shirtGrad.addColorStop(0.5, '#bfdbfe');
+            shirtGrad.addColorStop(1, '#60a5fa');
+            ctx.fillStyle = shirtGrad;
+            ctx.strokeStyle = '#2563eb';
+            ctx.lineWidth = 1.4;
+            drawRoundRect(ctx, px - 19, shoulderY, 38, hipY - shoulderY + 4, 8);
+            ctx.fill();
+            ctx.stroke();
+
+            // Shirt center placket & buttons
+            ctx.strokeStyle = 'rgba(37, 99, 235, 0.35)';
+            ctx.lineWidth = 1.2;
+            ctx.beginPath();
+            ctx.moveTo(px, shoulderY + 8);
+            ctx.lineTo(px, hipY + 3);
+            ctx.stroke();
+            ctx.fillStyle = '#eff6ff';
+            for (let by = shoulderY + 14; by < hipY; by += 10) {
+                ctx.beginPath();
+                ctx.arc(px, by, 1.4, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            // Belt
+            ctx.fillStyle = '#334155';
+            ctx.fillRect(px - 17, hipY - 1, 34, 4.5);
+            ctx.fillStyle = '#cbd5e1';
+            ctx.fillRect(px - 3, hipY - 1, 6, 4.5);
+
+            // Neck
+            ctx.fillStyle = '#fed7aa';
+            ctx.fillRect(px - 5.5, neckTopY - 2, 11, 12);
+
+            // Shirt Collar
+            ctx.fillStyle = '#dbeafe';
+            ctx.strokeStyle = '#3b82f6';
+            ctx.lineWidth = 1.1;
+            ctx.beginPath();
+            ctx.moveTo(px - 10, shoulderY + 1);
+            ctx.lineTo(px, shoulderY + 9);
+            ctx.lineTo(px + 10, shoulderY + 1);
+            ctx.lineTo(px + 5, shoulderY - 2);
+            ctx.lineTo(px, shoulderY + 4);
+            ctx.lineTo(px - 5, shoulderY - 2);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+
+            // --- Head & Hair ---
+            // Ears
+            ctx.fillStyle = '#fed7aa';
+            ctx.beginPath();
+            ctx.arc(px - 16, headY + 1, 4, 0, Math.PI * 2);
+            ctx.arc(px + 16, headY + 1, 4, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Face
+            ctx.fillStyle = '#ffedd5';
+            ctx.strokeStyle = '#e5a97c';
+            ctx.lineWidth = 1.2;
+            ctx.beginPath();
+            ctx.arc(px, headY, 16, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+
+            // Hair (Neat student hair style)
+            ctx.fillStyle = '#1e293b';
+            ctx.beginPath();
+            ctx.arc(px, headY - 2, 16.5, Math.PI * 0.95, Math.PI * 2.05);
+            ctx.quadraticCurveTo(px + 14, headY - 6, px + 8, headY - 7);
+            ctx.quadraticCurveTo(px, headY - 12, px - 10, headY - 6);
+            ctx.closePath();
+            ctx.fill();
+
+            // Eyes & Expression (Subtle feedback: focused when heavy, surprised when light!)
+            ctx.fillStyle = '#1e293b';
+            ctx.beginPath();
+            ctx.arc(px - 5.5, headY + 2, 1.8, 0, Math.PI * 2);
+            ctx.arc(px + 5.5, headY + 2, 1.8, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Subtle blush cheeks
+            ctx.fillStyle = 'rgba(248, 113, 113, 0.25)';
+            ctx.beginPath();
+            ctx.ellipse(px - 9, headY + 6, 3, 1.8, 0, 0, Math.PI * 2);
+            ctx.ellipse(px + 9, headY + 6, 3, 1.8, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Mouth reacts subtly to acceleration
+            ctx.strokeStyle = '#9a3412';
+            ctx.lineWidth = 1.6;
+            ctx.beginPath();
+            if (accel > 0.3) {
+                // Feeling heavier (determined flat/press expression)
+                ctx.moveTo(px - 4, headY + 9);
+                ctx.lineTo(px + 4, headY + 9);
+            } else if (accel < -0.3) {
+                // Feeling lighter (tiny 'o' surprise!)
+                ctx.arc(px, headY + 9, 2.4, 0, Math.PI * 2);
+            } else {
+                // Calm slight smile
+                ctx.arc(px, headY + 6.5, 4.2, 0.25 * Math.PI, 0.75 * Math.PI);
+            }
+            ctx.stroke();
+
+            // Center of mass dot marker (waist/navel height)
+            const comY = (shoulderY + hipY) / 2 + 12;
+            ctx.fillStyle = '#0f172a';
+            ctx.beginPath();
+            ctx.arc(px, comY, 3.2, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = 1.3;
+            ctx.stroke();
+
+            return comY;
+        }
+
+        function drawForceVectors(ctx, cx, comY, scaleTopY, m, state, Fg, F_inert, N) {
+            const showVals = toggleValues.checked;
+            const tipToTail = toggleTipToTail.checked;
+
+            // Compute TRUE proportional scale so arrows NEVER clip canvas edges
+            // Max upward from scaleTopY (402) to HUD bottom+margin (128) = 274px
+            // Max downward from comY (~328) to canvas bottom margin (512) = 184px
+            const N_peak = m * (G + Math.max(A_MAX, 0.1));
+            const maxDownRoom = 178;
+            const maxUpRoom = 260;
+
+            const baseScale = 0.26; // px/N for default ~60kg so mass change visibly scales!
+            const downRefForce = tipToTail ? N_peak : Fg;
+            const scale = Math.min(baseScale, maxDownRoom / downRefForce, maxUpRoom / N_peak);
+
+            const lenFg = Fg * scale;
+            const lenInert = Math.abs(F_inert) * scale;
+            const lenN = N * scale;
+
+            // Subtle horizontal reference dashed line at CoM
+            ctx.save();
+            ctx.strokeStyle = 'rgba(15, 23, 42, 0.22)';
+            ctx.setLineDash([4, 4]);
+            ctx.lineWidth = 1.2;
+            ctx.beginPath();
+            ctx.moveTo(cx - 88, comY);
+            ctx.lineTo(cx + 22, comY);
+            ctx.stroke();
+            ctx.restore();
+
+            const drawPillLabel = (text, x, y, color, bg = 'rgba(255,255,255,0.92)') => {
+                ctx.save();
+                ctx.font = 'bold 12px "Times New Roman", Georgia, "Noto Sans KR", serif';
+                const metrics = ctx.measureText(text);
+                const padX = 6;
+                const boxW = metrics.width + padX * 2;
+                const boxH = 20;
+                drawRoundRect(ctx, x - boxW / 2, y - boxH / 2, boxW, boxH, 6);
+                ctx.fillStyle = bg;
+                ctx.fill();
+                ctx.strokeStyle = color;
+                ctx.lineWidth = 1.4;
+                ctx.stroke();
+
+                ctx.fillStyle = color;
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(text, x, y + 0.5);
+                ctx.restore();
+            };
+
+            const drawArrow = (x, startY, endY, color) => {
+                const diff = endY - startY;
+                const len = Math.abs(diff);
+                if (len < 1.5) return;
+
+                const dir = diff > 0 ? 1 : -1;
+                const headLen = Math.min(13, Math.max(6, len * 0.48));
+                const headW = Math.min(7.5, Math.max(4, headLen * 0.58));
+
+                ctx.save();
+                ctx.strokeStyle = color;
+                ctx.fillStyle = color;
+                ctx.lineWidth = 4.5;
+                ctx.lineCap = 'butt';
+
+                // Outer crisp white halo for contrast over any background
+                ctx.save();
+                ctx.strokeStyle = 'rgba(255,255,255,0.75)';
+                ctx.lineWidth = 7.5;
+                ctx.beginPath();
+                ctx.moveTo(x, startY);
+                ctx.lineTo(x, endY - dir * headLen * 0.8);
+                ctx.stroke();
+                ctx.restore();
+
+                // Main shaft
+                ctx.beginPath();
+                ctx.moveTo(x, startY);
+                ctx.lineTo(x, endY - dir * headLen * 0.8);
+                ctx.stroke();
+
+                // Arrowhead triangle
+                ctx.beginPath();
+                ctx.moveTo(x, endY);
+                ctx.lineTo(x - headW, endY - dir * headLen);
+                ctx.lineTo(x + headW, endY - dir * headLen);
+                ctx.closePath();
+                ctx.fill();
+                ctx.restore();
+            };
+
+            const mgLabel = showVals ? `mg ${Math.round(Fg)} N` : 'mg';
+            const nLabel = showVals ? `N ${Math.round(N)} N` : 'N';
+            const inertLabel = showVals ? `-ma ${Math.round(Math.abs(F_inert))} N` : '-ma';
+
+            if (!tipToTail) {
+                // --- Separated Side-by-Side Mode (Clear comparison of all 3 forces) ---
+                const xInert = cx - 64;
+                const xMg = cx - 22;
+                const xN = cx + 38;
+
+                // Gravity (always downward from CoM)
+                const mgEndY = comY + lenFg;
+                drawArrow(xMg, comY, mgEndY, '#2563eb');
+                drawPillLabel(mgLabel, xMg, mgEndY + 18, '#1d4ed8');
+
+                // Inertial Force (opposite to acceleration, from CoM)
+                if (lenInert >= 1.5) {
+                    const inertDir = F_inert < 0 ? 1 : -1; // down if a>0, up if a<0
+                    const inertEndY = comY + inertDir * lenInert;
+                    drawArrow(xInert, comY, inertEndY, '#ef4444');
+                    drawPillLabel(inertLabel, xInert - 8, inertEndY + inertDir * 19, '#dc2626');
+                }
+
+                // Normal Force (always upward from scale top surface)
+                const nEndY = scaleTopY - lenN;
+                drawArrow(xN, scaleTopY, nEndY, '#16a34a');
+                drawPillLabel(nLabel, xN + 6, nEndY - 17, '#15803d');
+            } else {
+                // --- Tip-to-Tail Mode: Visually prove mg + (-ma) balances N! ---
+                const xMg = cx - 44;
+                const xN = cx + 38;
+
+                // Draw Gravity downward from CoM
+                const mgEndY = comY + lenFg;
+                drawArrow(xMg, comY, mgEndY, '#2563eb');
+                drawPillLabel(mgLabel, xMg - 46, comY + lenFg / 2, '#1d4ed8');
+
+                // Connect Inertial Force right at tip of Gravity!
+                const inertDir = F_inert < 0 ? 1 : -1;
+                const netEndY = mgEndY + inertDir * lenInert;
+                if (lenInert >= 1.5) {
+                    drawArrow(xMg + 14, mgEndY, netEndY, '#ef4444');
+                    drawPillLabel(inertLabel, xMg - 42, (mgEndY + netEndY) / 2 + (inertDir > 0 ? 12 : -12), '#dc2626');
+                }
+
+                // Dashed resultant bracket linking comY to netEndY (length ALWAYS equals lenN!)
+                ctx.save();
+                ctx.strokeStyle = '#7c3aed';
+                ctx.setLineDash([4, 3]);
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.moveTo(xMg + 24, comY);
+                ctx.lineTo(xMg + 30, comY);
+                ctx.lineTo(xMg + 30, netEndY);
+                ctx.lineTo(xMg + 24, netEndY);
+                ctx.stroke();
+                ctx.restore();
+
+                // Normal Force upward from scale
+                const nEndY = scaleTopY - lenN;
+                drawArrow(xN, scaleTopY, nEndY, '#16a34a');
+                drawPillLabel(nLabel, xN + 8, nEndY - 17, '#15803d');
+
+                // Show small equivalence note
+                drawPillLabel(`|합| = ${Math.round(N)} N`, xMg + 10, Math.max(mgEndY, netEndY) + 22, '#6d28d9', 'rgba(245, 243, 255, 0.94)');
+            }
+
+            // Vector scale badge (Bottom-right corner)
+            ctx.save();
+            const px100 = Math.round(100 * scale);
+            const scaleText = `벡터 축척: 100 N ≈ ${px100} px`;
+            drawRoundRect(ctx, SIM_W - 152, SIM_H - 34, 142, 22, 6);
+            ctx.fillStyle = 'rgba(15, 23, 42, 0.68)';
+            ctx.fill();
+            ctx.fillStyle = '#e2e8f0';
+            ctx.font = '600 10.5px Inter, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText(scaleText, SIM_W - 81, SIM_H - 19);
+            ctx.restore();
+        }
+
+        function drawOverlayHUD(ctx, m, N, state) {
+            const boxX = 12;
+            const boxY = 12;
+            const boxW = 248;
+            const boxH = 98;
+
+            ctx.save();
+            ctx.shadowColor = 'rgba(15, 23, 42, 0.25)';
+            ctx.shadowBlur = 12;
+            drawRoundRect(ctx, boxX, boxY, boxW, boxH, 12);
+            ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+            ctx.fill();
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.16)';
+            ctx.lineWidth = 1.2;
+            ctx.stroke();
+            ctx.restore();
+
+            const apparentKg = N / G;
+            const curFloor = getCurrentFloor(state.y);
+
+            // Top line: 체중계 눈금 (Prominent & crisp!)
+            ctx.textAlign = 'left';
+            ctx.fillStyle = '#94a3b8';
+            ctx.font = '600 12px "Noto Sans KR", Inter, sans-serif';
+            ctx.fillText('체중계 눈금 :', boxX + 14, boxY + 29);
+
+            // Dynamic color when heavier/lighter
+            if (state.a > 0.05) ctx.fillStyle = '#fca5a5';
+            else if (state.a < -0.05) ctx.fillStyle = '#93c5fd';
+            else ctx.fillStyle = '#f8fafc';
+
+            ctx.font = '800 22px Inter, "Noto Sans KR", sans-serif';
+            ctx.fillText(`${apparentKg.toFixed(1)} kg중`, boxX + 96, boxY + 31);
+
+            // Divider
+            ctx.strokeStyle = 'rgba(148, 163, 184, 0.25)';
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(boxX + 14, boxY + 44);
+            ctx.lineTo(boxX + boxW - 14, boxY + 44);
+            ctx.stroke();
+
+            // Second line: 현재 위치 (층수 & 높이)
+            ctx.fillStyle = '#38bdf8';
+            ctx.font = '700 15px "Noto Sans KR", Inter, sans-serif';
+            ctx.fillText(`현재 위치: ${curFloor}층 / ${TOTAL_FLOORS}층`, boxX + 14, boxY + 67);
+
+            // Third line: 속도, 가속도, 경과 시간
+            ctx.fillStyle = '#cbd5e1';
+            ctx.font = '600 11.5px Inter, sans-serif';
+            ctx.fillText(`t = ${currentTime.toFixed(1)} s   v = ${state.v.toFixed(1)} m/s   a = ${state.a >= 0 ? '+' : ''}${state.a.toFixed(1)} m/s²`, boxX + 14, boxY + 87);
+        }
+
+        /* =====================================================================
+           7. REAL-TIME MULTI-GRAPH RENDERING (DPR-crisp + Interactive Scrubbing)
+        ===================================================================== */
+        function drawGraphs() {
+            const ctx = graphCtx;
+            const cw = GRAPH_W;
+            const ch = GRAPH_H;
+            ctx.clearRect(0, 0, cw, ch);
+
+            // Pure white backdrop
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, cw, ch);
+
+            const m = getMass();
+            const maxT = T_TOTAL;
+            const t1 = T_ACCEL;
+            const t2 = T_ACCEL + T_CONST;
+
+            // Compute neat Y domains for each subplot
+            const aPad = Math.max(1.0, A_MAX * 1.35);
+            const vMaxPlot = Math.max(2.0, V_MAX * 1.25);
+            const nTrue = m * G;
+            const nMinRaw = m * (G - A_MAX);
+            const nMaxRaw = m * (G + A_MAX);
+            const nSpan = Math.max(nTrue * 0.25, (nMaxRaw - nMinRaw) * 0.75);
+            const nMinPlot = Math.max(0, Math.floor((nTrue - nSpan) / 10) * 10);
+            const nMaxPlot = Math.ceil((nTrue + nSpan) / 10) * 10;
+
+            const plots = [
+                {
+                    yTop: G_PAD.top,
+                    title: '가속도  a (m/s²)',
+                    color: '#ef4444',
+                    yMin: -aPad,
+                    yMax: aPad,
+                    zeroLine: true,
+                    isInt: false,
+                    getVal: s => s.a,
+                    refValue: null
+                },
+                {
+                    yTop: G_PAD.top + G_PLOT_H + G_GAP,
+                    title: '속도  v (m/s)',
+                    color: '#f59e0b',
+                    yMin: 0,
+                    yMax: vMaxPlot,
+                    zeroLine: false,
+                    isInt: false,
+                    getVal: s => s.v,
+                    refValue: null
+                },
+                {
+                    yTop: G_PAD.top + (G_PLOT_H + G_GAP) * 2,
+                    title: '겉보기 무게 (수직항력)  N (N)',
+                    color: '#16a34a',
+                    yMin: nMinPlot,
+                    yMax: nMaxPlot,
+                    zeroLine: false,
+                    isInt: true,
+                    getVal: s => m * (G + s.a),
+                    refValue: { val: nTrue, label: `mg (${Math.round(nTrue)} N)` }
+                }
+            ];
+
+            const timeToX = t => G_PAD.left + (t / maxT) * G_PLOT_W;
+            const valToY = (p, val) => p.yTop + G_PLOT_H - ((val - p.yMin) / (p.yMax - p.yMin)) * G_PLOT_H;
+
+            // Phase background tints across all plots
+            const x1 = timeToX(t1);
+            const x2 = timeToX(t2);
+            const totalTop = G_PAD.top;
+            const totalBot = G_PAD.top + G_PLOT_H * 3 + G_GAP * 2;
+
+            // Dedicated top phase banner row (separated cleanly above '가속도 a (m/s²)' title)
+            const phaseBannerY = 10;
+            const phaseBannerH = 20;
+            const phaseSegments = [
+                {
+                    label: '가속',
+                    xStart: G_PAD.left,
+                    xEnd: x1,
+                    bg: 'rgba(239, 68, 68, 0.10)',
+                    border: 'rgba(239, 68, 68, 0.30)',
+                    text: '#dc2626',
+                    minW: 26
+                },
+                {
+                    label: '등속',
+                    xStart: x1,
+                    xEnd: x2,
+                    bg: 'rgba(22, 163, 74, 0.10)',
+                    border: 'rgba(22, 163, 74, 0.30)',
+                    text: '#15803d',
+                    minW: 28
+                },
+                {
+                    label: '감속',
+                    xStart: x2,
+                    xEnd: G_PAD.left + G_PLOT_W,
+                    bg: 'rgba(59, 130, 246, 0.10)',
+                    border: 'rgba(59, 130, 246, 0.30)',
+                    text: '#2563eb',
+                    minW: 26
+                }
+            ];
+            ctx.save();
+            ctx.font = 'bold 10.5px "Noto Sans KR", Inter, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            phaseSegments.forEach(seg => {
+                const segW = seg.xEnd - seg.xStart;
+                if (segW <= 4) return;
+                const drawX = seg.xStart + 1;
+                const drawW = Math.max(2, segW - 2);
+                drawRoundRect(ctx, drawX, phaseBannerY, drawW, phaseBannerH, 4);
+                ctx.fillStyle = seg.bg;
+                ctx.fill();
+                ctx.strokeStyle = seg.border;
+                ctx.lineWidth = 1;
+                ctx.stroke();
+
+                if (segW >= seg.minW) {
+                    ctx.fillStyle = seg.text;
+                    ctx.fillText(seg.label, seg.xStart + segW / 2, phaseBannerY + phaseBannerH / 2 + 0.5);
+                }
+            });
+            ctx.restore();
+
+            // Draw each subplot
+            plots.forEach((p, idx) => {
+                // Soft phase region shading inside plot
+                ctx.fillStyle = 'rgba(239, 68, 68, 0.045)';
+                ctx.fillRect(G_PAD.left, p.yTop, x1 - G_PAD.left, G_PLOT_H);
+                ctx.fillStyle = 'rgba(22, 163, 74, 0.035)';
+                ctx.fillRect(x1, p.yTop, x2 - x1, G_PLOT_H);
+                ctx.fillStyle = 'rgba(59, 130, 246, 0.045)';
+                ctx.fillRect(x2, p.yTop, G_PAD.left + G_PLOT_W - x2, G_PLOT_H);
+
+                // Plot border box
+                ctx.strokeStyle = '#e2e8f0';
+                ctx.lineWidth = 1;
+                ctx.strokeRect(G_PAD.left, p.yTop, G_PLOT_W, G_PLOT_H);
+
+                // Phase vertical dashed lines
+                ctx.save();
+                ctx.strokeStyle = '#cbd5e1';
+                ctx.setLineDash([3, 3]);
+                [x1, x2].forEach(bx => {
+                    ctx.beginPath();
+                    ctx.moveTo(bx, p.yTop);
+                    ctx.lineTo(bx, p.yTop + G_PLOT_H);
+                    ctx.stroke();
+                });
+                ctx.restore();
+
+                // Zero horizontal baseline for Acceleration
+                if (p.zeroLine) {
+                    const zy = valToY(p, 0);
+                    ctx.strokeStyle = '#94a3b8';
+                    ctx.lineWidth = 1;
+                    ctx.beginPath();
+                    ctx.moveTo(G_PAD.left, zy);
+                    ctx.lineTo(G_PAD.left + G_PLOT_W, zy);
+                    ctx.stroke();
+
+                    ctx.fillStyle = '#64748b';
+                    ctx.font = '600 10px Inter, sans-serif';
+                    ctx.textAlign = 'right';
+                    ctx.fillText('0.0', G_PAD.left - 7, zy + 3.5);
+                }
+
+                // True weight reference line (mg) on Normal Force graph
+                if (p.refValue) {
+                    const ry = valToY(p, p.refValue.val);
+                    ctx.save();
+                    ctx.strokeStyle = '#2563eb';
+                    ctx.setLineDash([5, 4]);
+                    ctx.lineWidth = 1.2;
+                    ctx.beginPath();
+                    ctx.moveTo(G_PAD.left, ry);
+                    ctx.lineTo(G_PAD.left + G_PLOT_W, ry);
+                    ctx.stroke();
+                    ctx.restore();
+
+                    ctx.fillStyle = '#2563eb';
+                    ctx.font = 'bold 10px Inter, sans-serif';
+                    ctx.textAlign = 'right';
+                    ctx.fillText(p.refValue.label, G_PAD.left + G_PLOT_W - 6, ry - 4);
+                }
+
+                // Midline guide if no zeroLine / refLine
+                if (!p.zeroLine && !p.refValue) {
+                    const midVal = (p.yMin + p.yMax) / 2;
+                    const my = valToY(p, midVal);
+                    ctx.strokeStyle = '#f1f5f9';
+                    ctx.lineWidth = 1;
+                    ctx.beginPath();
+                    ctx.moveTo(G_PAD.left, my);
+                    ctx.lineTo(G_PAD.left + G_PLOT_W, my);
+                    ctx.stroke();
+
+                    ctx.fillStyle = '#94a3b8';
+                    ctx.font = '600 10px Inter, sans-serif';
+                    ctx.textAlign = 'right';
+                    ctx.fillText(p.isInt ? Math.round(midVal) : midVal.toFixed(1), G_PAD.left - 7, my + 3.5);
+                }
+
+                // Y-axis Min/Max Labels
+                ctx.fillStyle = '#475569';
+                ctx.font = '600 10px Inter, sans-serif';
+                ctx.textAlign = 'right';
+                ctx.fillText(p.isInt ? `${Math.round(p.yMax)}` : p.yMax.toFixed(1), G_PAD.left - 7, p.yTop + 8);
+                ctx.fillText(p.isInt ? `${Math.round(p.yMin)}` : p.yMin.toFixed(1), G_PAD.left - 7, p.yTop + G_PLOT_H + 2);
+
+                // Subplot Title above left edge
+                ctx.fillStyle = '#1e293b';
+                ctx.font = 'bold 11.5px "Noto Sans KR", Inter, sans-serif';
+                ctx.textAlign = 'left';
+                ctx.fillText(p.title, G_PAD.left + 6, p.yTop - 8);
+
+
+                // Faint Ghost Preview of Full Theoretical Curve
+                ctx.save();
+                ctx.strokeStyle = 'rgba(148, 163, 184, 0.32)';
+                ctx.setLineDash([4, 4]);
+                ctx.lineWidth = 1.5;
+                ctx.beginPath();
+                const previewSteps = 220;
+                for (let i = 0; i <= previewSteps; i++) {
+                    const tt = (i / previewSteps) * maxT;
+                    const px = timeToX(tt);
+                    const py = valToY(p, p.getVal(getPhysicsState(Math.min(tt, maxT - 0.0001))));
+                    if (i === 0) ctx.moveTo(px, py);
+                    else ctx.lineTo(px, py);
+                }
+                ctx.stroke();
+                ctx.restore();
+
+                // Active Real-Time Curve (Drawn up to currentTime!)
+                if (currentTime > 0) {
+                    const clampedT = Math.min(currentTime, maxT);
+                    const steps = Math.max(20, Math.ceil((clampedT / maxT) * 260));
+
+                    // Build exact sample array including step corners cleanly
+                    const pts = [];
+                    const sampleTs = [];
+                    for (let i = 0; i <= steps; i++) {
+                        sampleTs.push((i / steps) * clampedT);
+                    }
+                    // Inject exact phase edges (minus/plus epsilon) so step graphs look razor-sharp!
+                    const eps = 0.0005;
+                    [t1, t2].forEach(tb => {
+                        if (clampedT > tb) {
+                            sampleTs.push(tb - eps, tb + eps);
+                        }
+                    });
+                    sampleTs.sort((a, b) => a - b);
+
+                    sampleTs.forEach(tt => {
+                        const evalT = Math.min(Math.max(0.0001, tt), maxT - 0.0001);
+                        pts.push({
+                            x: timeToX(tt),
+                            y: valToY(p, p.getVal(getPhysicsState(evalT)))
+                        });
+                    });
+
+                    // Soft Area Fill under Acceleration (to 0) and Velocity (to 0)
+                    if (idx === 0 || idx === 1) {
+                        const baseY = valToY(p, 0);
+                        ctx.save();
+                        ctx.beginPath();
+                        ctx.moveTo(pts[0].x, baseY);
+                        pts.forEach(pt => ctx.lineTo(pt.x, pt.y));
+                        ctx.lineTo(pts[pts.length - 1].x, baseY);
+                        ctx.closePath();
+                        ctx.fillStyle = idx === 0 ? 'rgba(239, 68, 68, 0.14)' : 'rgba(245, 158, 11, 0.14)';
+                        ctx.fill();
+                        ctx.restore();
+                    }
+
+                    // Crisp Stroke
+                    ctx.strokeStyle = p.color;
+                    ctx.lineWidth = 2.6;
+                    ctx.lineJoin = 'round';
+                    ctx.beginPath();
+                    pts.forEach((pt, i) => {
+                        if (i === 0) ctx.moveTo(pt.x, pt.y);
+                        else ctx.lineTo(pt.x, pt.y);
+                    });
+                    ctx.stroke();
+
+                    // Live End Dot
+                    const lastPt = pts[pts.length - 1];
+                    ctx.fillStyle = '#ffffff';
+                    ctx.strokeStyle = p.color;
+                    ctx.lineWidth = 2.4;
+                    ctx.beginPath();
+                    ctx.arc(lastPt.x, lastPt.y, 4.2, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.stroke();
+                }
+
+                // Bottom X-axis time ticks
+                if (idx === 2) {
+                    const axisY = p.yTop + G_PLOT_H;
+                    const tickCount = 5;
+                    ctx.fillStyle = '#475569';
+                    ctx.font = '600 10.5px Inter, sans-serif';
+                    ctx.textAlign = 'center';
+                    for (let i = 0; i <= tickCount; i++) {
+                        const tt = (i / tickCount) * maxT;
+                        const tx = timeToX(tt);
+                        ctx.fillText(`${tt.toFixed(1)}s`, tx, axisY + 15);
+                    }
+                    // Phase transition ticks if distinct
+                    ctx.fillStyle = '#64748b';
+                    ctx.font = '600 9.5px Inter, sans-serif';
+                    ctx.fillText('시간 t (s)', G_PAD.left + G_PLOT_W / 2, axisY + 28);
+                }
+            });
+
+            // Current Time Vertical Playhead Line
+            if (currentTime > 0) {
+                const curX = timeToX(Math.min(currentTime, maxT));
+                ctx.save();
+                ctx.strokeStyle = 'rgba(15, 23, 42, 0.55)';
+                ctx.setLineDash([4, 4]);
+                ctx.lineWidth = 1.4;
+                ctx.beginPath();
+                ctx.moveTo(curX, totalTop);
+                ctx.lineTo(curX, totalBot);
+                ctx.stroke();
+                ctx.restore();
+            }
+
+            // Interactive Hover Crosshair & Tooltip
+            if (isHoveringGraph && hoverGraphX >= G_PAD.left && hoverGraphX <= G_PAD.left + G_PLOT_W) {
+                const hoverT = ((hoverGraphX - G_PAD.left) / G_PLOT_W) * maxT;
+                const evalT = Math.min(Math.max(0, hoverT), maxT - (hoverT < maxT && hoverT > 0 ? 0.0001 : 0));
+                const hs = getPhysicsState(evalT);
+                const hN = m * (G + hs.a);
+                const hKg = hN / G;
+
+                // Vertical hover guide
+                ctx.save();
+                ctx.strokeStyle = 'rgba(37, 99, 235, 0.55)';
+                ctx.lineWidth = 1.5;
+                ctx.beginPath();
+                ctx.moveTo(hoverGraphX, totalTop);
+                ctx.lineTo(hoverGraphX, totalBot);
+                ctx.stroke();
+                ctx.restore();
+
+                // Highlight dots on all 3 curves
+                plots.forEach(p => {
+                    const hy = valToY(p, p.getVal(hs));
+                    ctx.fillStyle = p.color;
+                    ctx.beginPath();
+                    ctx.arc(hoverGraphX, hy, 4.5, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.strokeStyle = '#ffffff';
+                    ctx.lineWidth = 1.5;
+                    ctx.stroke();
+                });
+
+                // Tooltip Card
+                const ttW = 148;
+                const ttH = 104;
+                let ttX = hoverGraphX + 14;
+                let ttY = hoverGraphY - ttH / 2;
+                if (ttX + ttW > cw - 6) ttX = hoverGraphX - ttW - 14;
+                if (ttY < 8) ttY = 8;
+                if (ttY + ttH > ch - 8) ttY = ch - 8 - ttH;
+
+                ctx.save();
+                ctx.shadowColor = 'rgba(15, 23, 42, 0.25)';
+                ctx.shadowBlur = 12;
+                drawRoundRect(ctx, ttX, ttY, ttW, ttH, 8);
+                ctx.fillStyle = 'rgba(15, 23, 42, 0.93)';
+                ctx.fill();
+                ctx.restore();
+
+                ctx.textAlign = 'left';
+                ctx.fillStyle = '#ffffff';
+                ctx.font = 'bold 11.5px Inter, "Noto Sans KR", sans-serif';
+                ctx.fillText(`시간 t : ${hoverT.toFixed(2)} s (${getCurrentFloor(hs.y)}층)`, ttX + 10, ttY + 19);
+
+                ctx.font = '600 11px Inter, sans-serif';
+                ctx.fillStyle = '#fca5a5';
+                ctx.fillText(`a : ${hs.a >= 0 ? '+' : ''}${hs.a.toFixed(2)} m/s²`, ttX + 10, ttY + 38);
+                ctx.fillStyle = '#fcd34d';
+                ctx.fillText(`v : ${hs.v.toFixed(2)} m/s`, ttX + 10, ttY + 55);
+                ctx.fillStyle = '#86efac';
+                ctx.fillText(`N : ${hN.toFixed(1)} N`, ttX + 10, ttY + 72);
+                ctx.fillStyle = '#93c5fd';
+                ctx.fillText(`눈금 : ${hKg.toFixed(1)} kg중`, ttX + 10, ttY + 89);
+            }
+        }
+
+        /* =====================================================================
+           8. DATA TABLE, LIVE FORMULA & UI SYNC
+           (Mathematically exact — NEVER overwrites deceleration with stopped 0!)
+        ===================================================================== */
+        function syncTableAndUI() {
+            const m = getMass();
+            const state = getPhysicsState(currentTime);
+            const t1 = T_ACCEL;
+            const t2 = T_ACCEL + T_CONST;
+
+            // Phase analytical values for reliable recording at ANY fps / speed / scrub
+            const upN = m * (G + A_MAX);
+            const constN = m * G;
+            const downN = m * (G - A_MAX);
+
+            const setRow = (key, filled, aVal, nVal) => {
+                document.getElementById(`data-a-${key}`).textContent = filled ? `${aVal > 0 ? '+' : ''}${aVal.toFixed(1)}` : '-';
+                document.getElementById(`data-w-${key}`).textContent = filled ? (nVal / G).toFixed(1) : '-';
+                document.getElementById(`data-n-${key}`).textContent = filled ? nVal.toFixed(1) : '-';
+            };
+
+            // Lock values analytically once each phase begins (so deceleration NEVER gets erased at t=T_TOTAL!)
+            setRow('up', currentTime > 0.001, A_MAX, upN);
+            setRow('const', currentTime >= t1 - 0.001, 0, constN);
+            setRow('down', currentTime >= t2 - 0.001, -A_MAX, downN);
+
+            // Highlight currently active row
+            ['row-up', 'row-const', 'row-down'].forEach(id => {
+                document.getElementById(id).classList.remove('phase-active-up', 'phase-active-const', 'phase-active-down');
+            });
+
+            if (state.phase === 'up') {
+                document.getElementById('row-up').classList.add('phase-active-up');
+                phaseBadge.textContent = '가속 상승 중 (무거워짐)';
+                phaseBadge.className = 'px-2.5 py-1 rounded-full text-xs font-bold bg-red-100 text-red-700 border border-red-200';
+            } else if (state.phase === 'const') {
+                document.getElementById('row-const').classList.add('phase-active-const');
+                phaseBadge.textContent = '등속 상승 중 (평상시)';
+                phaseBadge.className = 'px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-700 border border-emerald-200';
+            } else if (state.phase === 'down') {
+                document.getElementById('row-down').classList.add('phase-active-down');
+                phaseBadge.textContent = '감속 상승 중 (가벼워짐)';
+                phaseBadge.className = 'px-2.5 py-1 rounded-full text-xs font-bold bg-blue-100 text-blue-700 border border-blue-200';
+            } else if (state.phase === 'stopped') {
+                phaseBadge.textContent = `도착 완료 (${TOTAL_FLOORS}층 정지)`;
+                phaseBadge.className = 'px-2.5 py-1 rounded-full text-xs font-bold bg-slate-800 text-white border border-slate-900';
+            } else {
+                phaseBadge.textContent = '대기 중 (1층 정지)';
+                phaseBadge.className = 'px-2.5 py-1 rounded-full text-xs font-bold bg-slate-100 text-slate-600 border border-slate-200';
+            }
+
+            // Update Live Formula Bar
+            const curN = m * (G + state.a);
+            const aSign = state.a >= 0 ? `+ ${state.a.toFixed(1)}` : `- ${Math.abs(state.a).toFixed(1)}`;
+            document.getElementById('liveEqCalc').textContent = `${m.toFixed(0)} × (9.8 ${aSign}) = ${curN.toFixed(1)} N`;
+            document.getElementById('liveEqKg').textContent = (curN / G).toFixed(1);
+        }
+
+        function updatePlayButtonUI() {
+            if (isRunning) {
+                playBtnText.textContent = '일시정지';
+                playPauseBtn.classList.remove('bg-emerald-600', 'hover:bg-emerald-700');
+                playPauseBtn.classList.add('bg-amber-500', 'hover:bg-amber-600');
+                playIcon.innerHTML = '<path fill-rule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zM7 8a1 1 0 012 0v4a1 1 0 11-2 0V8zm5-1a1 1 0 00-1 1v4a1 1 0 102 0V8a1 1 0 00-1-1z" clip-rule="evenodd"></path>';
+            } else if (currentTime > 0 && currentTime < T_TOTAL) {
+                playBtnText.textContent = '계속';
+                playPauseBtn.classList.remove('bg-amber-500', 'hover:bg-amber-600');
+                playPauseBtn.classList.add('bg-emerald-600', 'hover:bg-emerald-700');
+                playIcon.innerHTML = '<path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM9.555 7.168A1 1 0 008 8v4a1 1 0 001.555.832l3-2a1 1 0 000-1.664l-3-2z" clip-rule="evenodd"></path>';
+            } else {
+                playBtnText.textContent = isFinished ? '다시 시작' : '시작';
+                playPauseBtn.classList.remove('bg-amber-500', 'hover:bg-amber-600');
+                playPauseBtn.classList.add('bg-emerald-600', 'hover:bg-emerald-700');
+                playIcon.innerHTML = '<path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM9.555 7.168A1 1 0 008 8v4a1 1 0 001.555.832l3-2a1 1 0 000-1.664l-3-2z" clip-rule="evenodd"></path>';
+            }
+        }
+
+        function renderAll() {
+            drawSimulation();
+            drawGraphs();
+            syncTableAndUI();
+            updatePlayButtonUI();
+        }
+
+        /* =====================================================================
+           9. ANIMATION LOOP & CONTROLS
+        ===================================================================== */
+        function animateLoop(timestamp) {
+            if (!isRunning) return;
+
+            if (!lastTimestamp) lastTimestamp = timestamp;
+            const rawDt = (timestamp - lastTimestamp) / 1000;
+            lastTimestamp = timestamp;
+            // Clamp huge frame jumps (e.g., tab switch)
+            const dt = Math.min(rawDt, 0.08);
+
+            currentTime += dt * playbackSpeed;
+
+            if (currentTime >= T_TOTAL) {
+                currentTime = T_TOTAL;
+                isRunning = false;
+                isFinished = true;
+            }
+
+            renderAll();
+
+            if (isRunning) {
+                animationId = requestAnimationFrame(animateLoop);
+            }
+        }
+
+        function togglePlayPause() {
+            if (isRunning) {
+                isRunning = false;
+                cancelAnimationFrame(animationId);
+                updatePlayButtonUI();
+                return;
+            }
+
+            if (isFinished || currentTime >= T_TOTAL) {
+                currentTime = 0;
+                isFinished = false;
+            }
+
+            isRunning = true;
+            lastTimestamp = 0;
+            updatePlayButtonUI();
+            animationId = requestAnimationFrame(animateLoop);
+        }
+
+        function resetSimulation() {
+            isRunning = false;
+            isFinished = false;
+            cancelAnimationFrame(animationId);
+            currentTime = 0;
+            lastTimestamp = 0;
+            renderAll();
+        }
+
+        /* =====================================================================
+           10. ACTIVITY SHEET HELPERS (Safe Clipboard Copy - No alert/confirm)
+        ===================================================================== */
+        function toggleSampleAnswer() {
+            const box = document.getElementById('sampleAnswerBox');
+            box.classList.toggle('hidden');
+            if (!box.classList.contains('hidden')) {
+                typesetElement(box);
+            }
+        }
+
+        function copyReport() {
+            const presetNames = {
+                default: '기본 설정 (1층→5층)',
+                apt: '20층 아파트 (1층→20층)',
+                b63: '63빌딩 (1층→63층)',
+                custom: `직접 설정 (1층→${TOTAL_FLOORS}층)`
+            };
+            const m = getMass();
+            const answer = document.getElementById('studentAnswer').value.trim() || '(미작성)';
+            const summary = [
+                `[승강기 등가원리 시뮬레이션 활동 결과]`,
+                `- 조건: ${presetNames[currentPresetType]} / 질량 ${m} kg`,
+                `1) 가속 상승: a = ${document.getElementById('data-a-up').textContent} m/s², 몸무게 = ${document.getElementById('data-w-up').textContent} kg중, N = ${document.getElementById('data-n-up').textContent} N`,
+                `2) 등속 상승: a = ${document.getElementById('data-a-const').textContent} m/s², 몸무게 = ${document.getElementById('data-w-const').textContent} kg중, N = ${document.getElementById('data-n-const').textContent} N`,
+                `3) 감속 상승: a = ${document.getElementById('data-a-down').textContent} m/s², 몸무게 = ${document.getElementById('data-w-down').textContent} kg중, N = ${document.getElementById('data-n-down').textContent} N`,
+                ``,
+                `[정리 서술]`,
+                answer
+            ].join('\n');
+
+            try {
+                const ta = document.createElement('textarea');
+                ta.value = summary;
+                ta.setAttribute('readonly', '');
+                ta.style.position = 'fixed';
+                ta.style.left = '-9999px';
+                document.body.appendChild(ta);
+                ta.select();
+                const ok = document.execCommand('copy');
+                document.body.removeChild(ta);
+                showToast(ok ? '활동 결과가 클립보드에 복사되었습니다.' : '복사에 실패했습니다. 직접 드래그해 복사해 주세요.');
+            } catch (e) {
+                showToast('복사 중 오류가 발생했습니다.');
+            }
+        }
+
+        /* =====================================================================
+           11. GRAPH POINTER / TOUCH SCRUBBING
+        ===================================================================== */
+        function getGraphCoordsFromEvent(clientX, clientY) {
+            const rect = graphCanvas.getBoundingClientRect();
+            return {
+                x: ((clientX - rect.left) / rect.width) * GRAPH_W,
+                y: ((clientY - rect.top) / rect.height) * GRAPH_H
+            };
+        }
+
+        function scrubToGraphX(gx) {
+            const clampedX = Math.max(G_PAD.left, Math.min(G_PAD.left + G_PLOT_W, gx));
+            currentTime = ((clampedX - G_PAD.left) / G_PLOT_W) * T_TOTAL;
+            isFinished = currentTime >= T_TOTAL;
+            renderAll();
+        }
+
+        function bindEvents() {
+            // Mass Input & Slider Sync (Real-time redraw!)
+            massSlider.addEventListener('input', () => {
+                massInput.value = massSlider.value;
+                renderAll();
+            });
+            massInput.addEventListener('input', () => {
+                const m = getMass();
+                massSlider.value = Math.max(30, Math.min(150, m));
+                renderAll();
+            });
+            massInput.addEventListener('blur', () => {
+                massInput.value = Math.round(getMass());
+                renderAll();
+            });
+
+            // Custom Sliders
+            [customASlider, customTAccelSlider, customTConstSlider].forEach(el => {
+                el.addEventListener('input', () => {
+                    if (currentPresetType === 'custom') applyCustomParams();
+                });
+            });
+
+            // Vector Option Checkboxes
+            [toggleVectors, toggleValues, toggleTipToTail].forEach(el => {
+                el.addEventListener('change', () => drawSimulation());
+            });
+
+            // Graph Mouse Events
+            graphCanvas.addEventListener('mousemove', e => {
+                const pt = getGraphCoordsFromEvent(e.clientX, e.clientY);
+                hoverGraphX = pt.x;
+                hoverGraphY = pt.y;
+                isHoveringGraph = true;
+                if (isScrubbingGraph) {
+                    scrubToGraphX(pt.x);
+                } else if (!isRunning) {
+                    drawGraphs();
+                }
+            });
+            graphCanvas.addEventListener('mousedown', e => {
+                const pt = getGraphCoordsFromEvent(e.clientX, e.clientY);
+                if (pt.x >= G_PAD.left && pt.x <= G_PAD.left + G_PLOT_W) {
+                    isScrubbingGraph = true;
+                    isRunning = false;
+                    cancelAnimationFrame(animationId);
+                    hoverGraphX = pt.x;
+                    hoverGraphY = pt.y;
+                    isHoveringGraph = true;
+                    scrubToGraphX(pt.x);
+                }
+            });
+            window.addEventListener('mouseup', () => {
+                isScrubbingGraph = false;
+            });
+            graphCanvas.addEventListener('mouseleave', () => {
+                if (!isScrubbingGraph) {
+                    isHoveringGraph = false;
+                    if (!isRunning) drawGraphs();
+                }
+            });
+
+            // Graph Touch Events (Mobile & Tablet)
+            graphCanvas.addEventListener('touchstart', e => {
+                if (!e.touches.length) return;
+                const pt = getGraphCoordsFromEvent(e.touches[0].clientX, e.touches[0].clientY);
+                if (pt.x >= G_PAD.left && pt.x <= G_PAD.left + G_PLOT_W) {
+                    isScrubbingGraph = true;
+                    isRunning = false;
+                    cancelAnimationFrame(animationId);
+                    hoverGraphX = pt.x;
+                    hoverGraphY = pt.y;
+                    isHoveringGraph = true;
+                    scrubToGraphX(pt.x);
+                }
+            }, { passive: true });
+
+            graphCanvas.addEventListener('touchmove', e => {
+                if (!isScrubbingGraph || !e.touches.length) return;
+                const pt = getGraphCoordsFromEvent(e.touches[0].clientX, e.touches[0].clientY);
+                hoverGraphX = pt.x;
+                hoverGraphY = pt.y;
+                scrubToGraphX(pt.x);
+                e.preventDefault();
+            }, { passive: false });
+
+            graphCanvas.addEventListener('touchend', () => {
+                isScrubbingGraph = false;
+                isHoveringGraph = false;
+                if (!isRunning) drawGraphs();
+            });
+
+            // Re-init DPR crispness on window resize
+            window.addEventListener('resize', () => {
+                setupResponsiveCanvas(simCanvas, simCtx, SIM_W, SIM_H);
+                setupResponsiveCanvas(graphCanvas, graphCtx, GRAPH_W, GRAPH_H);
+                renderAll();
+            });
+        }
+
+        /* =====================================================================
+           12. INITIALIZATION
+        ===================================================================== */
+        window.onload = function () {
+            try {
+                setupResponsiveCanvas(simCanvas, simCtx, SIM_W, SIM_H);
+                setupResponsiveCanvas(graphCanvas, graphCtx, GRAPH_W, GRAPH_H);
+                bindEvents();
+                setPreset('default');
+                if (window.MathJax && typeof window.MathJax.typesetPromise === 'function') {
+                    window.MathJax.typesetPromise().catch(() => {});
+                }
+            } catch (err) {
+                console.error('Simulation initialization error:', err);
+                showToast('시뮬레이션 초기화 중 오류가 발생했습니다.');
+            }
+        };
+    </script>
+</body>
+</html>
